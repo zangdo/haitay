@@ -165,7 +165,7 @@ void saveSolve(uint32_t ms) {
 }
 
 void toggleDiscard() {  // bỏ lượt vừa giải, bấm lần nữa thì lấy lại
-  if (core.state != STOPPED || !lastSeq) return;
+  if ((core.state != STOPPED && core.state != IDLE) || !lastSeq) return;  // lỡ chạm pad rồi nhấc ra vẫn bỏ được
   uint8_t flags = F_EDIT | (lastDropped ? 0 : F_DELETED);
   uint32_t ts = stamp(flags);
   if (!solveLog.append(lastSeq, ts, session, flags)) { say("Loi ghi flash"); return; }
@@ -431,7 +431,7 @@ void drawScreen() {
   if (full) draw(fRow[4], "CAN DONG BO", ILI9341_RED);
   else if (saveFailed) draw(fRow[4], "LUU LOI", ILI9341_RED);
   else if ((int32_t)(messageUntil - millis()) > 0) draw(fRow[4], message, ILI9341_CYAN);
-  else if (core.state == STOPPED && lastDropped) draw(fRow[4], "Da bo luot nay", ILI9341_RED);
+  else if (lastDropped) draw(fRow[4], "Da bo luot nay", ILI9341_RED);
   else { snprintf(t, sizeof t, "Chua gui: %lu", (unsigned long)unsentSolves); draw(fRow[4], t, GREY); }
 }
 
