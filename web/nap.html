@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haitay: nạp firmware</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/saira-semi-condensed@5/600.css">
+<link rel="stylesheet" href="style.css">
+<style>
+  main { max-width: 720px; } ol { margin: 10px 0 14px; padding-left: 22px; } li { margin: 5px 0; }
+  details { margin-top: 12px; } summary { cursor: pointer; color: var(--ink-2); } details p { margin: 6px 0; }
+  #out { margin-top: 12px; } #out .num { font-size: 20px; }
+</style>
+<script type="module" src="https://cdn.jsdelivr.net/npm/esp-web-tools@10.5.2/dist/web/install-button.js"></script>
+</head>
+<body>
+<header class="top"><div class="in" style="padding-bottom:10px"><a class="brand" href="./" style="text-decoration:none">Haitay</a></div></header>
+<main>
+  <h1>Nạp firmware và thử Bluetooth</h1>
+  <section class="panel">
+    <h2>1. Nạp firmware</h2>
+    <ol>
+      <li>Cắm ESP32 vào máy tính bằng cáp USB truyền được dữ liệu.</li>
+      <li>Bấm <b>Nạp firmware</b>, chọn cổng có chữ CH340, USB-SERIAL hoặc CP210x.</li>
+      <li>Bấm <b>Install Haitay</b>. Lần đầu tiên thì tick <b>Erase device</b>. Các lần sau đừng tick, vì nó xóa hết lượt giải còn trên máy.</li>
+      <li>Đợi tới khi hiện <b>Installation complete</b>, khoảng một phút.</li>
+    </ol>
+    <esp-web-install-button manifest="fw/manifest.json">
+      <button slot="activate" class="primary">Nạp firmware</button>
+      <p slot="unsupported" class="err">Trình duyệt này không nạp được. Mở trang bằng Chrome hoặc Edge trên máy tính.</p>
+      <p slot="not-allowed" class="err">Trang phải mở qua https mới nạp được.</p>
+    </esp-web-install-button>
+    <details><summary>Không thấy cổng, hoặc nạp bị lỗi</summary>
+      <p>Không thấy cổng nào: cáp chỉ sạc được, hoặc máy tính chưa có driver CH340 (tải ở trang của WCH, tìm “CH341SER”).</p>
+      <p>Cổng bận: tắt Arduino IDE, Serial Monitor hay tab khác đang dùng cổng đó.</p>
+      <p>Đứng ở bước kết nối: giữ nút BOOT trên bo, bấm nạp lại, thấy chạy phần trăm thì thả.</p>
+    </details>
+  </section>
+  <section class="panel">
+    <h2>2. Thử Bluetooth</h2>
+    <ol>
+      <li>Để bo cắm ở máy tính hay chuyển sang cục sạc đều được.</li>
+      <li>Bấm nhả nút <b>BOOT</b> trên bo. Đèn xanh <b>nháy</b> là Bluetooth đang chờ.</li>
+      <li>Bấm <b>Kết nối</b>, chọn máy tên <b>HT-…</b>. Đèn <b>sáng hẳn</b> là đã nối.</li>
+    </ol>
+    <button class="primary" id="ble">Kết nối</button>
+    <div id="out" role="status"></div>
+  </section>
+  <section class="panel">
+    <h2>3. Thử bấm giờ khi chưa có pad</h2>
+    <ol>
+      <li>Đèn còn nháy thì bấm BOOT lần nữa để tắt Bluetooth.</li>
+      <li>Mỗi tay chạm một ngón vào chân <b>D32</b> và <b>D27</b>, giữ tới khi đèn xanh sáng rồi nhấc ra: đồng hồ chạy.</li>
+      <li>Chạm lại cả hai chân: đồng hồ dừng và lưu lượt đó.</li>
+      <li>Làm lại bước 2 ở trên để xem lượt vừa đo. Trang này chỉ đọc, không xóa gì trên máy.</li>
+    </ol>
+  </section>
+</main>
+<script src="link.js"></script>
+<script>
+(() => {
+  const btn = document.getElementById("ble"), out = document.getElementById("out"), { BleLink } = window.Link;
+  const show = (cls, lines) => { out.className = cls; out.replaceChildren(...lines.map((t) => Object.assign(document.createElement("p"), { textContent: t }))); };
+  if (!BleLink.supported) { btn.disabled = true; show("err", ["Trình duyệt này không có Bluetooth. Mở bằng Chrome hoặc Edge trên máy tính, hoặc Chrome trên Android."]); return; }
+  btn.onclick = async () => {
+    const link = new BleLink(); btn.disabled = true; show("muted", ["Đang kết nối…"]);
+    try {
+      await link.connect();
+      const got = await link.pull(), solves = got.sessions.flatMap((s) => s.solves);
+      show("", [`Đã kết nối ${got.info.deviceId}, firmware ${got.info.fw}, bật máy lần thứ ${got.info.bootId}.`,
+        solves.length ? `Nhận được ${solves.length} lượt: ${solves.slice(-12).map((x) => (x.ms / 1000).toFixed(2) + (x.del ? " (đã bỏ)" : "")).join(", ")} giây.` : "Máy chưa có lượt nào, nhưng đường truyền hai chiều đã chạy."]);
+    } catch (e) {
+      show("err", [e.name === "NotFoundError" ? "Chưa chọn máy nào. Nếu danh sách trống: đèn xanh trên bo có đang nháy không, Bluetooth của máy tính đã bật chưa?" : "Không kết nối được: " + e.message]);
+    } finally { await link.close(); btn.disabled = false; }
+  };
+})();
+</script>
+</body>
+</html>

@@ -209,10 +209,11 @@ struct CtrlCb : NimBLECharacteristicCallbacks {
   }
 } ctrlCb;
 struct ServerCb : NimBLEServerCallbacks {
-  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { bleConnected = true; }
+  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { bleConnected = true; Serial.println("# bluetooth da ket noi"); }
   void onMTUChange(uint16_t mtu, NimBLEConnInfo &) override { bleMtu = mtu; }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
     bleConnected = false;
+    Serial.println("# bluetooth ngat");
     bleMtu = 23;
     if (syncMode) NimBLEDevice::startAdvertising();
   }
@@ -242,6 +243,7 @@ void startSync() {
   syncMode = true;
   syncSince = millis();
   core.toIdle();
+  Serial.printf("# bluetooth mo, ten %s\n", deviceId.c_str());
 }
 void stopSync() {
   syncMode = false;
@@ -445,12 +447,12 @@ struct Button {
     since = millis();
     return d;
   }
-} btnDiscard = {PIN_DISCARD, false, 0}, btnSession = {PIN_SESSION, false, 0}, btnSync = {PIN_SYNC, false, 0};
+} btnDiscard = {PIN_DISCARD, false, 0}, btnSession = {PIN_SESSION, false, 0}, btnSync = {PIN_SYNC, false, 0}, btnBoot = {PIN_BOOT, false, 0};
 
 // ----------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
-  for (uint8_t p : {PIN_DISCARD, PIN_SESSION, PIN_SYNC}) pinMode(p, INPUT_PULLUP);
+  for (uint8_t p : {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_BOOT}) pinMode(p, INPUT_PULLUP);
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
 
   SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
@@ -513,15 +515,15 @@ void loop() {
     __atomic_store_n(&qTail, qTail + 1, __ATOMIC_RELEASE);
     if (core.feed(s.l, s.r, s.us, allowArm)) saveSolve(core.solveMs);
   }
-  if (PIN_LED >= 0) digitalWrite(PIN_LED, core.state == READY);
+  if (PIN_LED >= 0) digitalWrite(PIN_LED, syncMode ? bleConnected || millis() / 250 % 2 : core.state == READY);
 
   // 2. Nút, lệnh, đồng bộ. Lúc đang giữ tay hay đang giải thì không làm gì khác.
   bool calm = core.state == IDLE || core.state == STOPPED;
-  bool bD = btnDiscard.pressed(), bS = btnSession.pressed(), bY = btnSync.pressed();
+  bool bD = btnDiscard.pressed(), bS = btnSession.pressed(), bY = btnSync.pressed(), bB = btnBoot.pressed();
   if (calm) {
     if (bD && !syncMode) toggleDiscard();
     if (bS && !syncMode) newSession(false);
-    if (bY) { if (syncMode) stopSync(); else startSync(); }
+    if (bY || bB) { if (syncMode) stopSync(); else startSync(); }
     readSerial();
     CmdMsg m;
     while (xQueueReceive(cmdQueue, &m, 0)) {

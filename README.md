@@ -23,6 +23,10 @@ Muốn có tài khoản trình diễn: tạo tài khoản `demo` trên web, rồ
 
 Dự án Supabase miễn phí tự tạm dừng sau một tuần không dùng. Trước hôm bảo vệ nhớ mở lên kiểm tra.
 
+### Nạp firmware không cần Arduino IDE
+Mở `nap.html` trên web bằng Chrome hoặc Edge, cắm ESP32, bấm Nạp firmware. Trang đó cũng thử được Bluetooth với bo trần: nút BOOT trên bo dùng thay nút Đồng bộ.
+Sửa firmware xong thì biên dịch lại và thay các file trong `web/fw/`.
+
 ## 2. Đấu dây (ESP32 30 chân + TFT 2.2" ILI9341)
 
 | Màn hình | Chân trên bo |
