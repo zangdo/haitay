@@ -1,0 +1,552 @@
+// Haitay: đồng hồ bấm giờ luyện Rubik. Firmware cho ESP32 DevKit V1 + TFT 2.2" ILI9341.
+//
+// Các file:  config.h    chân cắm, con số chỉnh được
+//            timing.h    lọc cảm ứng, chống nảy, máy trạng thái đo giờ
+//            record.h    bản ghi 16 byte và CRC
+//            flashlog.h  nhật ký trong flash, chịu được rút điện
+//            stats.h     Ao5, Ao12, Ao100 trong session
+//            app.cpp     phần cứng: pad, màn hình, nút, đồng hồ, Bluetooth, USB
+//
+// Luồng: esp_timer lấy mẫu hai pad mỗi 1 ms, đóng dấu giờ rồi xếp vào hàng đợi. loop() lấy ra xử lý.
+// Màn hình có vẽ chậm thì mẫu chỉ chờ trong hàng đợi, mốc giờ không bị ảnh hưởng.
+#include <Arduino.h>
+
+#include <Adafruit_GFX.h>
+#include <Adafruit_ILI9341.h>
+#include <NimBLEDevice.h>
+#include <Preferences.h>
+#include <RTClib.h>
+#include <SPI.h>
+#include <Wire.h>
+#include <driver/touch_pad.h>
+#include <esp_mac.h>
+#include <esp_partition.h>
+#include <esp_random.h>
+#include <esp_timer.h>
+#include <hal/touch_sensor_ll.h>
+#include <sys/time.h>
+
+#include "config.h"
+#include "flashlog.h"
+#include "stats.h"
+#include "timing.h"
+
+// ---------------------------------------------------------------- flash
+struct PartitionDev : FlashDev {
+  const esp_partition_t *p = nullptr;
+  bool read(uint32_t a, void *b, uint32_t n) override { return esp_partition_read(p, a, b, n) == ESP_OK; }
+  bool write(uint32_t a, const void *b, uint32_t n) override { return esp_partition_write(p, a, b, n) == ESP_OK; }
+  bool erase(uint32_t a) override { return esp_partition_erase_range(p, a, FlashLog::SECTOR) == ESP_OK; }
+} flashDev;
+FlashLog solveLog;
+Preferences prefs;
+
+// ---------------------------------------------------------------- trạng thái chung
+TimingCore core(ARM_MS, DEBOUNCE);
+SessionStats stats;
+String deviceId;
+uint16_t bootId = 0, padThreshold = PAD_ON_PERMILLE;
+uint8_t session = 1;
+uint32_t sessionStart = 0;     // giờ của lượt đầu session, 0 = chưa có lượt nào hoặc chưa biết giờ
+uint32_t unsentSolves = 0;
+uint32_t lastSeq = 0, lastMs = NO_TIME;
+bool lastDropped = false, saveFailed = false;
+uint32_t messageUntil = 0;
+char message[24] = "";
+
+void say(const char *text, uint32_t ms = 2500) {
+  strlcpy(message, text, sizeof message);
+  messageUntil = millis() + ms;
+}
+
+// ---------------------------------------------------------------- giờ
+RTC_DS3231 rtc;
+bool rtcOk = false, timeSet = false;
+
+uint32_t uptimeS() { return (uint32_t)(esp_timer_get_time() / 1000000); }
+uint32_t nowUnix() { return timeSet ? (uint32_t)time(nullptr) : 0; }
+
+void setClock(uint32_t unixUtc, bool alsoRtc) {
+  timeval tv = {(time_t)unixUtc, 0};
+  settimeofday(&tv, nullptr);
+  timeSet = true;
+  if (alsoRtc && rtcOk) rtc.adjust(DateTime(unixUtc));
+}
+
+// Giờ đóng dấu cho bản ghi. Chưa biết giờ thì ghi "lần bật thứ mấy, giây thứ mấy" để web quy đổi sau.
+uint32_t stamp(uint8_t &flags) {
+  if (timeSet) return nowUnix();
+  flags |= F_TIME_UNSET;
+  return ((uint32_t)(bootId & 0xFFF) << 20) | (uptimeS() & 0xFFFFF);
+}
+
+// ---------------------------------------------------------------- lấy mẫu pad
+// Không dùng touchRead() của Arduino: trên ESP32 thường nó quét khoảng 30 ms một lần rồi lọc thêm 10 ms,
+// quá chậm để bấm giờ. Ở đây phần cứng tự quét hai pad liên tục, mỗi vòng khoảng 2 ms, còn mình đọc
+// thẳng thanh ghi kết quả nên không phải chờ.
+#if !CONFIG_IDF_TARGET_ESP32
+#error "Ban nay viet cho ESP32 thuong (WROOM-32). Trong Arduino IDE chon bo: DOIT ESP32 DEVKIT V1"
+#endif
+PadFilter padL(true), padR(true);
+touch_pad_t chL, chR;
+
+void padInit() {
+  chL = (touch_pad_t)digitalPinToTouchChannel(PIN_PAD_L);
+  chR = (touch_pad_t)digitalPinToTouchChannel(PIN_PAD_R);
+  touch_pad_init();
+  touch_pad_set_voltage(TOUCH_HVOLT_2V7, TOUCH_LVOLT_0V5, TOUCH_HVOLT_ATTEN_1V);
+  touch_pad_config(chL, 0);
+  touch_pad_config(chR, 0);
+  touch_pad_set_measurement_clock_cycles(0x1C00);  // 7168 nhịp 8 MHz: khoảng 0,9 ms mỗi pad
+  touch_pad_set_measurement_interval(0x10);        // nghỉ khoảng 0,1 ms giữa hai vòng
+  touch_pad_set_fsm_mode(TOUCH_FSM_MODE_TIMER);
+}
+
+struct Sample { int64_t us; bool l, r; };
+const uint16_t QSIZE = 1024;                    // chứa được 1 giây, dài hơn lần xóa flash lâu nhất
+Sample queue_[QSIZE];
+volatile uint32_t qHead = 0, qTail = 0, qDrops = 0;
+volatile bool recalL = false, recalR = false;
+
+void sampleCb(void *) {
+  int64_t us = esp_timer_get_time();
+  if (recalL) { padL.reset(); recalL = false; }
+  if (recalR) { padR.reset(); recalR = false; }
+  uint32_t vl = touch_ll_read_raw_data(chL), vr = touch_ll_read_raw_data(chR);
+  // Số 0 là lúc phần cứng chưa đo xong vòng nào: giữ trạng thái cũ
+  bool l = vl ? padL.update(vl, padThreshold) : padL.on, r = vr ? padR.update(vr, padThreshold) : padR.on;
+  uint32_t h = qHead, t = __atomic_load_n(&qTail, __ATOMIC_ACQUIRE);
+  if (h - t >= QSIZE) { qDrops = qDrops + 1; return; }
+  queue_[h % QSIZE] = {us, l, r};
+  __atomic_store_n(&qHead, h + 1, __ATOMIC_RELEASE);
+}
+
+// ---------------------------------------------------------------- session và lượt giải
+void loadSession() {  // dựng lại session đang dở sau khi bật máy
+  stats.clear();
+  unsentSolves = 0;
+  sessionStart = 0;
+  Record r;
+  for (uint32_t s = solveLog.lastAck + 1; s <= solveLog.head; s++) {
+    if (!solveLog.get(s, r)) continue;
+    if (r.flags & F_EDIT) { stats.setDeleted(r.timeMs, r.flags & F_DELETED); continue; }
+    unsentSolves++;
+    if (r.session != session) continue;
+    if (stats.count() == 0 && !sessionStart && !(r.flags & F_TIME_UNSET)) sessionStart = r.ts;
+    stats.add(s, r.timeMs);
+  }
+}
+
+void newSession(bool force) {
+  if (!force && !stats.empty()) force = true;
+  if (!force) { say("Session dang trong"); return; }  // không tạo session rỗng
+  session = session % 255 + 1;
+  prefs.putUChar("session", session);
+  stats.clear();
+  sessionStart = 0;
+  lastSeq = 0;
+  lastMs = NO_TIME;
+  lastDropped = false;
+  core.toIdle();
+}
+
+void saveSolve(uint32_t ms) {
+  uint8_t flags = 0;
+  uint32_t ts = stamp(flags), seq = solveLog.append(ms, ts, session, flags);
+  lastMs = ms;
+  lastDropped = false;
+  lastSeq = seq;
+  saveFailed = seq == 0;
+  if (!seq) return;
+  if (stats.empty() && timeSet) sessionStart = ts;
+  stats.add(seq, ms);
+  unsentSolves++;
+  Serial.printf("# solve seq=%lu ms=%lu session=%u\n", (unsigned long)seq, (unsigned long)ms, session);
+}
+
+void toggleDiscard() {  // bỏ lượt vừa giải, bấm lần nữa thì lấy lại
+  if (core.state != STOPPED || !lastSeq) return;
+  uint8_t flags = F_EDIT | (lastDropped ? 0 : F_DELETED);
+  uint32_t ts = stamp(flags);
+  if (!solveLog.append(lastSeq, ts, session, flags)) { say("Loi ghi flash"); return; }
+  lastDropped = !lastDropped;
+  stats.setDeleted(lastSeq, lastDropped);
+}
+
+// ---------------------------------------------------------------- giao thức đồng bộ (chung cho Bluetooth và USB)
+// Info (JSON) -> TIME -> SYNC -> các bản ghi -> END(seq cuối, số bản ghi) -> ACK(seq cuối)
+// Chỉ ACK mới cho phép xóa, và web chỉ gửi ACK sau khi cloud đã lưu xong.
+enum Cmd : uint8_t { CMD_SYNC = 1, CMD_ACK = 2, CMD_SET_TIME = 3 };
+enum Via : uint8_t { VIA_NONE, VIA_BLE, VIA_USB };
+struct { Via via = VIA_NONE; uint32_t next = 0, last = 0, count = 0; } tx;
+QueueHandle_t cmdQueue;
+struct CmdMsg { uint8_t op; uint32_t arg; Via via; };
+
+bool syncMode = false;
+uint32_t syncSince = 0;
+volatile bool bleConnected = false;
+volatile uint16_t bleMtu = 23;
+NimBLECharacteristic *chInfo = nullptr, *chLog = nullptr;
+bool bleReady = false;
+void stopSync();
+
+String infoJson() {
+  char b[128];
+  snprintf(b, sizeof b, "{\"id\":\"%s\",\"fw\":\"%s\",\"boot\":%u,\"up\":%lu,\"n\":%lu}", deviceId.c_str(), FW_VERSION, bootId & 0xFFF, (unsigned long)uptimeS(), (unsigned long)unsentSolves);
+  return b;
+}
+
+#define UUID_HT(n) "4a17a100-7e1d-4c0b-9b52-00000000000" n
+struct InfoCb : NimBLECharacteristicCallbacks {
+  void onRead(NimBLECharacteristic *c, NimBLEConnInfo &) override { c->setValue(std::string(infoJson().c_str())); }
+} infoCb;
+struct CtrlCb : NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+    NimBLEAttValue v = c->getValue();
+    if (v.size() != 5) return;
+    CmdMsg m = {v.data()[0], get32(v.data() + 1), VIA_BLE};
+    xQueueSend(cmdQueue, &m, 0);  // loop() mới là nơi xử lý, để không đụng flash từ hai luồng
+  }
+} ctrlCb;
+struct ServerCb : NimBLEServerCallbacks {
+  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { bleConnected = true; }
+  void onMTUChange(uint16_t mtu, NimBLEConnInfo &) override { bleMtu = mtu; }
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
+    bleConnected = false;
+    bleMtu = 23;
+    if (syncMode) NimBLEDevice::startAdvertising();
+  }
+} serverCb;
+
+void startBle() {
+  NimBLEDevice::init(deviceId.c_str());
+  NimBLEDevice::setMTU(247);
+  NimBLEServer *srv = NimBLEDevice::createServer();
+  srv->setCallbacks(&serverCb, false);
+  NimBLEService *svc = srv->createService(UUID_HT("0"));
+  chInfo = svc->createCharacteristic(UUID_HT("1"), NIMBLE_PROPERTY::READ);
+  chInfo->setCallbacks(&infoCb);
+  chLog = svc->createCharacteristic(UUID_HT("3"), NIMBLE_PROPERTY::NOTIFY);
+  svc->createCharacteristic(UUID_HT("4"), NIMBLE_PROPERTY::WRITE)->setCallbacks(&ctrlCb);
+  srv->start();
+  NimBLEAdvertising *ad = NimBLEDevice::getAdvertising();
+  ad->addServiceUUID(UUID_HT("0"));
+  ad->enableScanResponse(true);
+  ad->setName(deviceId.c_str());
+  bleReady = true;
+}
+
+void startSync() {
+  if (!bleReady) startBle();
+  NimBLEDevice::startAdvertising();
+  syncMode = true;
+  syncSince = millis();
+  core.toIdle();
+}
+void stopSync() {
+  syncMode = false;
+  if (tx.via == VIA_BLE) tx.via = VIA_NONE;
+  if (!bleReady) return;
+  NimBLEDevice::stopAdvertising();
+  for (uint16_t h : NimBLEDevice::getServer()->getPeerDevices()) NimBLEDevice::getServer()->disconnect(h);
+}
+
+void applyAck(uint32_t seq, Via via) {
+  uint32_t before = unsentSolves, oldAck = solveLog.lastAck;
+  solveLog.ack(seq);
+  prefs.putUInt("ack", solveLog.lastAck);
+  if (via == VIA_USB) Serial.printf("ACKED %lu\n", (unsigned long)solveLog.lastAck);
+  if (solveLog.lastAck == oldAck) return;
+  newSession(true);  // phần đã lên cloud coi như xong, giải tiếp là session mới
+  loadSession();
+  char t[24];
+  snprintf(t, sizeof t, "Da gui %lu luot", (unsigned long)(before - unsentSolves));
+  say(t, 5000);
+}
+
+void runCommand(const CmdMsg &m) {
+  syncSince = millis();
+  switch (m.op) {
+    case CMD_SYNC:
+      tx.via = m.via; tx.next = solveLog.lastAck + 1; tx.last = solveLog.head; tx.count = 0;
+      break;
+    case CMD_ACK: applyAck(m.arg, m.via); break;
+    case CMD_SET_TIME:
+      if (m.arg > 1700000000u) setClock(m.arg, true);
+      break;
+  }
+}
+
+// Gửi vài khung mỗi vòng loop, để màn hình và cảm ứng không bị đứng
+void pumpTx() {
+  for (int burst = 0; burst < 4 && tx.via != VIA_NONE; burst++) {
+    uint8_t f[2 + 15 * REC_SIZE], n = 0;
+    uint32_t s = tx.next;
+    uint8_t per = tx.via == VIA_USB ? 8 : min(15, max(1, (bleMtu - 5) / REC_SIZE));
+    Record r;
+    for (; s <= tx.last && n < per; s++) if (solveLog.get(s, r, f + 2 + n * REC_SIZE)) n++;  // seq hỏng thì bỏ qua
+    if (tx.via == VIA_USB) {
+      for (uint8_t i = 0; i < n; i++) {
+        char line[2 * REC_SIZE + 1];
+        for (uint8_t k = 0; k < REC_SIZE; k++) sprintf(line + 2 * k, "%02x", f[2 + i * REC_SIZE + k]);
+        Serial.printf("REC %s\n", line);
+      }
+      tx.count += n; tx.next = s;
+      if (s > tx.last) { Serial.printf("END %lu %lu\n", (unsigned long)tx.last, (unsigned long)tx.count); tx.via = VIA_NONE; }
+      continue;
+    }
+    if (!bleConnected) { tx.via = VIA_NONE; return; }
+    if (n) {
+      f[0] = 0x10; f[1] = n;
+      if (!chLog->notify(f, 2 + n * REC_SIZE)) return;  // hàng đợi Bluetooth đầy: vòng sau gửi lại đúng khung này
+      tx.count += n; tx.next = s;
+    } else {
+      f[0] = 0x11; put32(f + 1, tx.last); put32(f + 5, tx.count);
+      if (!chLog->notify(f, 9)) return;
+      tx.via = VIA_NONE;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- lệnh gõ qua cổng USB
+bool rawStream = false;
+void readSerial() {
+  static char line[40];
+  static uint8_t n = 0;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != '\n' && c != '\r') { if (n < sizeof line - 1) line[n++] = c; continue; }
+    line[n] = 0;
+    if (!n) continue;
+    n = 0;
+    uint32_t arg = strchr(line, ' ') ? strtoul(strchr(line, ' ') + 1, nullptr, 10) : 0;
+    if (!strcmp(line, "INFO")) Serial.printf("INFO %s\n", infoJson().c_str());
+    else if (!strcmp(line, "SYNC")) runCommand({CMD_SYNC, 0, VIA_USB});
+    else if (!strncmp(line, "ACK ", 4)) runCommand({CMD_ACK, arg, VIA_USB});
+    else if (!strncmp(line, "TIME ", 5)) runCommand({CMD_SET_TIME, arg, VIA_USB});
+    else if (!strcmp(line, "RAW")) rawStream = !rawStream;                  // bật/tắt in số đo pad để chỉnh ngưỡng
+    else if (!strcmp(line, "CAL")) { recalL = true; recalR = true; }        // lấy lại mức nền, nhớ bỏ tay ra
+    else if (!strncmp(line, "THR ", 4) && arg >= 5 && arg <= 800) {         // đổi ngưỡng chạm, nhớ cả sau khi tắt máy
+      padThreshold = arg;
+      prefs.putUShort("thr", padThreshold);
+      Serial.printf("# nguong cham = %u phan nghin\n", padThreshold);
+    } else Serial.println("# lenh: INFO SYNC ACK n TIME unix RAW CAL THR n");
+  }
+}
+
+// ---------------------------------------------------------------- màn hình 240x320, dựng dọc
+Adafruit_ILI9341 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
+const uint16_t BLACK = ILI9341_BLACK, WHITE = ILI9341_WHITE, GREY = 0x8C71;
+
+// Một dòng chữ nhớ nội dung cũ của nó: không đổi thì không vẽ, đổi thì đè chữ mới lên nên không nháy
+struct Field {
+  int16_t x, y;
+  uint8_t size, width;  // width: số ký tự tối đa của dòng
+  char prev[24];
+  uint16_t prevColor;
+};
+Field fTop = {8, 10, 2, 19, "", 0}, fSub = {8, 32, 2, 19, "", 0}, fBig = {0, 76, 6, 6, "", 0};
+Field fRow[5] = {{8, 158, 2, 19, "", 0}, {8, 186, 2, 19, "", 0}, {8, 214, 2, 19, "", 0}, {8, 242, 2, 19, "", 0}, {8, 290, 2, 19, "", 0}};
+
+void clearScreen() {
+  tft.fillScreen(BLACK);
+  for (Field *f : {&fTop, &fSub, &fBig, &fRow[0], &fRow[1], &fRow[2], &fRow[3], &fRow[4]}) { f->prev[0] = 0; f->prevColor = 0; }
+}
+void draw(Field &f, const char *text, uint16_t color) {
+  if (f.prevColor == color && !strcmp(f.prev, text)) return;
+  char pad[24];
+  uint8_t w = max((size_t)strlen(text), strlen(f.prev));
+  snprintf(pad, sizeof pad, "%-*s", min<int>(w, 23), text);
+  strlcpy(f.prev, text, sizeof f.prev);
+  f.prevColor = color;
+  tft.setTextSize(f.size);
+  tft.setTextColor(color, BLACK);
+  tft.setCursor(f.x, f.y);
+  tft.print(pad);
+}
+void drawBig(const char *text, uint16_t color) {  // số to, canh giữa, tự nhỏ lại khi dài
+  static uint8_t lastLen = 0;
+  uint8_t len = strlen(text), size = len <= 5 ? 7 : len <= 6 ? 6 : len <= 7 ? 5 : 4;
+  if (len != lastLen) { tft.fillRect(0, 70, 240, 66, BLACK); fBig.prev[0] = 0; fBig.prevColor = 0; lastLen = len; }
+  fBig.size = size;
+  fBig.x = (240 - len * 6 * size + size) / 2;
+  fBig.y = 70 + (60 - 8 * size) / 2;
+  draw(fBig, text, color);
+}
+
+void fmtMs(char *b, size_t n, uint32_t ms) {
+  if (ms == NO_TIME) { strlcpy(b, "-", n); return; }
+  uint32_t cs = ms / 10, s = cs / 100;
+  if (s >= 3600) snprintf(b, n, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
+  else if (s >= 60) snprintf(b, n, "%lu:%02lu.%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60), (unsigned long)(cs % 100));
+  else snprintf(b, n, "%lu.%02lu", (unsigned long)s, (unsigned long)(cs % 100));
+}
+
+void drawScreen() {
+  static uint8_t lastPage = 255;
+  uint8_t page = syncMode ? 2 : core.state == RUNNING ? 1 : 0;
+  if (page != lastPage) { clearScreen(); lastPage = page; }
+  char t[24], v[16];
+
+  if (page == 1) {  // đang giải: chỉ hiện số cho đỡ rối mắt
+    fmtMs(v, sizeof v, (uint32_t)((esp_timer_get_time() - core.startUs) / 1000));
+    drawBig(v, WHITE);
+    return;
+  }
+  if (page == 2) {
+    draw(fTop, "Dong bo Bluetooth", ILI9341_CYAN);
+    draw(fSub, deviceId.c_str(), GREY);
+    draw(fRow[0], tx.via != VIA_NONE ? "Dang gui..." : bleConnected ? "Da ket noi" : "Dang cho web...", WHITE);
+    snprintf(t, sizeof t, "Chua gui: %lu", (unsigned long)unsentSolves);
+    draw(fRow[1], t, WHITE);
+    draw(fRow[4], "Bam lai de thoat", GREY);
+    return;
+  }
+
+  if (sessionStart || timeSet) {  // tên session là giờ bắt đầu
+    time_t local = (time_t)(sessionStart ? sessionStart : nowUnix()) + TZ_OFFSET_S;
+    tm d;
+    gmtime_r(&local, &d);
+    snprintf(t, sizeof t, "%02d/%02d %02d:%02d", d.tm_mday, d.tm_mon + 1, d.tm_hour, d.tm_min);
+  } else strlcpy(t, "Chua co gio", sizeof t);
+  draw(fTop, t, GREY);
+  snprintf(t, sizeof t, "Luot %lu", (unsigned long)stats.count());
+  draw(fSub, t, GREY);
+
+  bool full = solveLog.full();
+  if (core.state == ARMING) drawBig("HOLD", ILI9341_YELLOW);
+  else if (core.state == READY) drawBig("GO!", ILI9341_GREEN);
+  else {
+    fmtMs(v, sizeof v, lastMs == NO_TIME ? 0 : lastMs);
+    drawBig(v, saveFailed || lastDropped ? ILI9341_RED : core.state == STOPPED ? ILI9341_CYAN : WHITE);
+  }
+  const struct { const char *name; uint32_t ms; } rows[4] = {{"Ao5  ", stats.average(5)}, {"Ao12 ", stats.average(12)}, {"Ao100", stats.average(100)}, {"Best ", stats.best()}};
+  for (int i = 0; i < 4; i++) {
+    fmtMs(v, sizeof v, rows[i].ms);
+    snprintf(t, sizeof t, "%s  %s", rows[i].name, v);
+    draw(fRow[i], t, WHITE);
+  }
+  if (full) draw(fRow[4], "CAN DONG BO", ILI9341_RED);
+  else if (saveFailed) draw(fRow[4], "LUU LOI", ILI9341_RED);
+  else if ((int32_t)(messageUntil - millis()) > 0) draw(fRow[4], message, ILI9341_CYAN);
+  else if (core.state == STOPPED && lastDropped) draw(fRow[4], "Da bo luot nay", ILI9341_RED);
+  else { snprintf(t, sizeof t, "Chua gui: %lu", (unsigned long)unsentSolves); draw(fRow[4], t, GREY); }
+}
+
+// ---------------------------------------------------------------- nút bấm
+struct Button {
+  uint8_t pin;
+  bool down;
+  uint32_t since;
+  bool pressed() {  // true đúng một lần cho mỗi lần nhấn
+    bool d = digitalRead(pin) == LOW;
+    if (d == down || millis() - since < 30) return false;
+    down = d;
+    since = millis();
+    return d;
+  }
+} btnDiscard = {PIN_DISCARD, false, 0}, btnSession = {PIN_SESSION, false, 0}, btnSync = {PIN_SYNC, false, 0};
+
+// ----------------------------------------------------------------
+void setup() {
+  Serial.begin(115200);
+  for (uint8_t p : {PIN_DISCARD, PIN_SESSION, PIN_SYNC}) pinMode(p, INPUT_PULLUP);
+  if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
+
+  SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
+  tft.begin(40000000);
+  tft.setRotation(0);
+  tft.setTextWrap(false);
+  clearScreen();
+
+  prefs.begin("haitay");
+  if (!prefs.isKey("id")) {
+    // Mã máy gồm địa chỉ chip và một số ngẫu nhiên sinh lúc flash còn trắng. Nhờ vậy, nếu flash bị xóa sạch
+    // và số thứ tự lượt chạy lại từ 1, cloud vẫn thấy đây là "máy mới" và không bỏ nhầm lượt mới.
+    uint8_t mac[6];
+    char id[16];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    snprintf(id, sizeof id, "HT-%02X%02X-%04X", mac[4], mac[5], (unsigned)(esp_random() & 0xFFFF));
+    prefs.putString("id", id);
+  }
+  deviceId = prefs.getString("id");
+  bootId = (prefs.getUShort("boot", 0) + 1) & 0xFFF;
+  prefs.putUShort("boot", bootId);
+  session = prefs.getUChar("session", 1);
+  padThreshold = prefs.getUShort("thr", PAD_ON_PERMILLE);
+
+  Wire.begin(PIN_SDA, PIN_SCL);
+  Wire.beginTransmission(0x68);
+  if (Wire.endTransmission() == 0 && rtc.begin()) {  // không cắm DS3231 thì bỏ qua, máy vẫn chạy
+    rtcOk = true;
+    if (!rtc.lostPower()) setClock(rtc.now().unixtime(), false);
+  }
+
+  flashDev.p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x99, "solvelog");
+  if (!flashDev.p) {
+    drawBig("LOI", ILI9341_RED);
+    draw(fRow[0], "Thieu phan vung", WHITE);
+    Serial.println("# LOI: khong thay phan vung solvelog. File partitions.csv phai nam canh app.cpp");
+    while (true) delay(1000);
+  }
+  solveLog.begin(&flashDev, flashDev.p->size, prefs.getUInt("ack", 0));
+  loadSession();
+
+  cmdQueue = xQueueCreate(8, sizeof(CmdMsg));
+  padInit();
+  delay(300);  // cảm ứng cần chút thời gian ổn định; lúc này chưa đặt tay lên pad
+  esp_timer_create_args_t a = {};
+  a.callback = sampleCb;
+  a.name = "pads";
+  esp_timer_handle_t h;
+  esp_timer_create(&a, &h);
+  esp_timer_start_periodic(h, 1000);
+  Serial.printf("# haitay %s id=%s seq=%lu ack=%lu chua_gui=%lu rtc=%s\n", FW_VERSION, deviceId.c_str(), (unsigned long)solveLog.head, (unsigned long)solveLog.lastAck, (unsigned long)unsentSolves, rtcOk ? "co" : "khong");
+}
+
+void loop() {
+  // 1. Đo giờ: xử lý hết các mẫu đang chờ
+  bool allowArm = !syncMode && !solveLog.full() && tx.via == VIA_NONE;
+  uint32_t head = __atomic_load_n(&qHead, __ATOMIC_ACQUIRE);
+  while (qTail != head) {
+    Sample s = queue_[qTail % QSIZE];
+    __atomic_store_n(&qTail, qTail + 1, __ATOMIC_RELEASE);
+    if (core.feed(s.l, s.r, s.us, allowArm)) saveSolve(core.solveMs);
+  }
+  if (PIN_LED >= 0) digitalWrite(PIN_LED, core.state == READY);
+
+  // 2. Nút, lệnh, đồng bộ. Lúc đang giữ tay hay đang giải thì không làm gì khác.
+  bool calm = core.state == IDLE || core.state == STOPPED;
+  bool bD = btnDiscard.pressed(), bS = btnSession.pressed(), bY = btnSync.pressed();
+  if (calm) {
+    if (bD && !syncMode) toggleDiscard();
+    if (bS && !syncMode) newSession(false);
+    if (bY) { if (syncMode) stopSync(); else startSync(); }
+    readSerial();
+    CmdMsg m;
+    while (xQueueReceive(cmdQueue, &m, 0)) {
+      runCommand(m);
+      if (m.op == CMD_ACK) { delay(150); stopSync(); }  // đợi trả lời xong rồi mới ngắt
+    }
+    pumpTx();
+    if (syncMode && !bleConnected && millis() - syncSince > SYNC_IDLE_MS) stopSync();
+  }
+
+  // 3. Màn hình 10 lần mỗi giây
+  static uint32_t drawn = 0, maintained = 0, stuckL = 0, stuckR = 0;
+  if (millis() - drawn >= 100) { drawn = millis(); drawScreen(); }
+
+  // 4. Việc vặt lúc rảnh: xóa sẵn flash, gỡ pad kẹt
+  if (calm && !core.padOn(0) && !core.padOn(1) && millis() - maintained > 2000) { maintained = millis(); solveLog.maintain(); }
+  if (!calm || !core.padOn(0) || core.padOn(1)) stuckL = millis();
+  if (!calm || !core.padOn(1) || core.padOn(0)) stuckR = millis();
+  if (millis() - stuckL > PAD_STUCK_MS) { recalL = true; stuckL = millis(); }
+  if (millis() - stuckR > PAD_STUCK_MS) { recalR = true; stuckR = millis(); }
+
+  static uint32_t rawAt = 0;
+  if (rawStream && millis() - rawAt >= 50) {
+    rawAt = millis();
+    Serial.printf("L:%lu Lnen:%lu Lpm:%ld R:%lu Rnen:%lu Rpm:%ld nguong:%u\n", (unsigned long)padL.raw, (unsigned long)padL.base, (long)padL.permille(), (unsigned long)padR.raw, (unsigned long)padR.base, (long)padR.permille(), padThreshold);
+  }
+  delay(1);
+}

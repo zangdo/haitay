@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haitay</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/saira-semi-condensed@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/saira-semi-condensed@5/600.css">
+<style>
+:root {
+  --page: #eaeff4; --surface: #ffffff; --sunk: #f3f6f9; --line: #d5dee7;
+  --ink: #12263a; --ink-2: #51677c; --brand: #1f4e79; --on-brand: #ffffff;
+  --s1: #257de0; --s2: #f47230; --band: rgb(37 125 224 / .13); --dot: #a9b8c6;
+  --pad: #1b2b3a; --pad-ink: #ffffff; --pad-ink-2: #b4c4d2; --lcd: #0c1620; --lcd-ink: #eaf6ff;
+  --good: #006c10; --bad: #b3261e;
+  --h0: #e3e9ef; --h1: #b6d5f8; --h2: #6aabf1; --h3: #2370cd; --h4: #0f4a96;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
+    --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
+    --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+    --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
+    --good: #5fd170; --bad: #ff9b93;
+    --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.55 "Be Vietnam Pro", system-ui, sans-serif; }
+h1, h2, h3, .num, .brand { font-family: "Saira Semi Condensed", "Arial Narrow", system-ui, sans-serif; }
+h1, h2, h3 { font-weight: 600; line-height: 1.2; margin: 0; }
+h2 { font-size: 20px; } h1 { font-size: 30px; }
+p { margin: 0; } .muted { color: var(--ink-2); } .small { font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 13px; min-height: 38px; }
+button:hover { border-color: var(--ink-2); }
+button.primary { background: var(--brand); border-color: var(--brand); color: var(--on-brand); font-weight: 600; }
+button.plain { border-color: transparent; background: none; padding: 6px 8px; color: var(--ink-2); }
+button.plain:hover { color: var(--ink); text-decoration: underline; }
+button.danger { color: var(--bad); }
+button:disabled { opacity: .5; cursor: default; }
+select, input { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 7px 10px; min-height: 38px; max-width: 100%; }
+:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .grow { flex: 1; }
+
+/* thanh trên cùng: mỗi chủ đề mang một ô màu như miếng dán khối Rubik */
+header.top { background: var(--surface); border-bottom: 1px solid var(--line); }
+header.top .in { max-width: 1180px; margin: auto; padding: 10px 20px 0; }
+.brand { font-size: 23px; font-weight: 600; color: var(--brand); }
+nav { display: flex; gap: 2px; overflow-x: auto; margin-top: 6px; }
+nav button { border: 0; border-radius: 0; background: none; padding: 9px 13px; white-space: nowrap; display: flex; gap: 8px; align-items: center; border-bottom: 3px solid transparent; color: var(--ink-2); }
+nav button[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--brand); }
+.sticker { width: 15px; height: 15px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .28); flex: none; display: inline-block; }
+.sticker.none { background: none; box-shadow: none; border: 1.5px dashed var(--ink-2); }
+main { max-width: 1180px; margin: auto; padding: 22px 20px 60px; display: grid; gap: 22px; }
+main > * { min-width: 0; }
+
+/* thanh bấm giờ: hai pad hai đầu, màn hình ở giữa */
+.mat { display: grid; grid-template-columns: 1fr minmax(320px, 1.7fr) 1fr; background: var(--pad); color: var(--pad-ink); border-radius: 44px; padding: 12px; }
+.mat .pad { display: grid; align-content: center; justify-items: center; text-align: center; padding: 16px 10px; }
+.mat .pad .num { font-size: 40px; font-weight: 600; line-height: 1.15; }
+.mat .lab { color: var(--pad-ink-2); font-size: 13px; }
+.lcd { background: var(--lcd); border-radius: 14px; padding: 16px 18px 18px; text-align: center; color: var(--lcd-ink); }
+.lcd .num { font-size: clamp(64px, 9vw, 100px); font-weight: 500; line-height: 1; margin: 6px 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px 20px; padding: 0 12px; }
+.facts .num { font-size: 22px; font-weight: 600; line-height: 1.2; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; }
+.panel > .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px 16px; margin-bottom: 10px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; } .two > * { min-width: 0; }
+.notes { display: grid; gap: 8px; padding: 0 12px; } .notes li { list-style: none; display: flex; gap: 10px; } .notes, .notes li { margin: 0; }
+.notes b { flex: none; width: 18px; text-align: center; font-weight: 600; } .notes .good b { color: var(--good); } .notes .bad b { color: var(--bad); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+.seg button { border: 0; border-radius: 0; min-height: 34px; padding: 4px 13px; } .seg button[aria-pressed=true] { background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; } .legend .l { width: 18px; height: 2px; } .legend .d { width: 9px; height: 9px; border-radius: 50%; } .legend .a { width: 16px; height: 10px; background: var(--band); }
+svg { display: block; width: 100%; overflow: visible; } svg text { font: 12px "Be Vietnam Pro", system-ui, sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; } svg text.v { fill: var(--ink); font-weight: 600; }
+
+.tw { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th { text-align: right; font-weight: 400; font-size: 13px; color: var(--ink-2); }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; } td { text-align: right; } th:first-child, td:first-child { text-align: left; padding-left: 0; }
+tr:last-child td { border-bottom: 0; } tbody tr.go { cursor: pointer; } tbody tr.go:hover { background: var(--sunk); } td.num { font-size: 17px; } tr.off td { color: var(--ink-2); text-decoration: line-through; } tr.off td:last-child { text-decoration: none; }
+.link { border: 0; background: none; padding: 0; min-height: 0; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+
+.cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); gap: 3px; justify-content: start; } .cal i { width: 17px; height: 17px; border-radius: 3px; background: var(--h0); } .cal i.x { visibility: hidden; }
+.calw { display: flex; gap: 8px; overflow-x: auto; } .calw .dn { display: grid; grid-template-rows: repeat(7, 17px); gap: 3px; font-size: 11px; line-height: 17px; color: var(--ink-2); }
+.pb { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; } .pb li { display: grid; grid-template-columns: 82px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); } .pb li:last-child { border: 0; } .pb .num { font-size: 20px; font-weight: 600; }
+
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 22px 24px; } dialog::backdrop { background: rgb(8 18 28 / .55); }
+dialog .stack { display: grid; gap: 16px; } dialog .stack > * { min-width: 0; } .end { justify-content: flex-end; }
+.imp { display: grid; grid-template-columns: 1fr 190px; gap: 6px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: center; } .imp select { width: 100%; }
+.err { color: var(--bad); }
+#tip { position: fixed; z-index: 20; pointer-events: none; background: var(--lcd); color: var(--lcd-ink); padding: 7px 11px; border-radius: 6px; font-size: 13px; line-height: 1.45; max-width: 260px; white-space: pre-line; }
+#toast { position: fixed; z-index: 30; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--lcd); color: var(--lcd-ink); padding: 11px 18px; border-radius: 6px; max-width: calc(100vw - 32px); }
+
+.login { min-height: 100dvh; display: grid; place-content: center; gap: 22px; padding: 20px; justify-items: center; } .login .mat { width: min(620px, calc(100vw - 32px)); grid-template-columns: 1fr minmax(0, 290px) 1fr; }
+.login .lcd { text-align: left; } .login form { display: grid; gap: 10px; } .login input { background: #16242f; border-color: #34495b; color: #fff; width: 100%; } .login label { display: grid; gap: 4px; font-size: 13px; color: var(--pad-ink-2); }
+.login .brand { font-size: 46px; line-height: 1; } .login .primary { background: var(--s2); border-color: var(--s2); color: #17110d; } .login .plain { color: var(--pad-ink-2); } .login .plain:hover { color: #fff; } .login .err { color: #ffb3ad; } .hand { opacity: .55; width: 74px; }
+
+@media (max-width: 800px) {
+  .me { display: none; } .two { grid-template-columns: 1fr; } main { padding: 16px 14px 50px; gap: 16px; } header.top .in { padding: 10px 14px 0; }
+  .mat { grid-template-columns: 1fr 1fr; border-radius: 26px; } .mat .lcd { grid-column: 1 / -1; order: -1; } .mat .pad { padding: 12px 6px 6px; } .mat .pad .num { font-size: 32px; }
+  .login .mat { grid-template-columns: 1fr; } .login .pad { display: none; } .panel { padding: 15px 14px; } .imp { grid-template-columns: 1fr; } dialog { padding: 18px 16px; } .facts, .notes { padding: 0 4px; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="tip" role="status" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script>
+// Để trống thì web chạy chế độ dùng thử: dữ liệu mẫu, lưu trong trình duyệt này.
+// Muốn lưu cloud: dán Project URL và khóa "anon public" của Supabase (Project Settings > API).
+// Khóa anon được phép nằm trong web. KHÔNG bao giờ dán khóa service_role vào đây.
+window.HAITAY_CONFIG = {
+  supabaseUrl: "",
+  supabaseAnonKey: "",
+};
+</script>
+<script>
+// Mọi con số trên dashboard tính ở đây, từ dữ liệu thô:
+//   session = { id, topicId, startedAt (giây unix), estimated, solves: [{ seq, ms, ts, del }] }
+// Lượt đã bỏ (del) không tham gia phép tính nào.
+(function (root) {
+  const live = (s) => s.solves.filter((x) => !x.del);
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const sd = (a) => {
+    if (a.length < 2) return null;
+    const m = mean(a);
+    return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1));
+  };
+  const quantile = (a, q) => {
+    if (!a.length) return null;
+    const s = [...a].sort((x, y) => x - y), p = (s.length - 1) * q, i = Math.floor(p);
+    return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i);
+  };
+
+  // Ao: bỏ 5 % nhanh nhất và 5 % chậm nhất (làm tròn lên), lấy trung bình phần còn lại.
+  function ao(times, n) {
+    if (times.length < n) return null;
+    const w = times.slice(-n).sort((a, b) => a - b), cut = Math.ceil(0.05 * n);
+    return Math.round(mean(w.slice(cut, n - cut)) / 10) * 10;
+  }
+  const rolling = (times, n) => times.map((_, i) => ao(times.slice(Math.max(0, i + 1 - n), i + 1), n));
+  const minOf = (a) => a.reduce((m, x) => (x != null && (m == null || x < m) ? x : m), null);
+
+  function sessionStats(s) {
+    const t = live(s).map((x) => x.ms);
+    return {
+      count: t.length, dropped: s.solves.length - t.length,
+      mean: mean(t), best: minOf(t), sd: sd(t), q1: quantile(t, 0.25), q3: quantile(t, 0.75),
+      ao5: minOf(rolling(t, 5)), ao12: minOf(rolling(t, 12)), total: t.reduce((x, y) => x + y, 0),
+    };
+  }
+
+  const byTime = (sessions) => [...sessions].sort((a, b) => a.startedAt - b.startedAt || a.solves[0]?.seq - b.solves[0]?.seq);
+
+  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao12 không vắt qua hai session, Ao100 thì có.
+  function timeline(sessions) {
+    const out = [];
+    byTime(sessions).forEach((s, si) => {
+      const l = live(s), r12 = rolling(l.map((x) => x.ms), 12);
+      l.forEach((x, i) => out.push({ ms: x.ms, ts: x.ts, session: s, si, inSession: i + 1, ao12: r12[i], ao100: null }));
+    });
+    const all = out.map((x) => x.ms);
+    out.forEach((x, i) => { x.ao100 = i >= 99 ? ao(all.slice(i - 99, i + 1), 100) : null; });
+    return out;
+  }
+
+  function summary(sessions) {
+    const st = sessions.map(sessionStats), tl = timeline(sessions), t = tl.map((x) => x.ms);
+    // "Phong độ": trung bình cắt của 100 lượt gần nhất; chưa đủ thì lùi về 12 rồi 5.
+    const n = [100, 12, 5].find((k) => t.length >= k) || null;
+    const form = n ? ao(t, n) : null;
+    const before = n && t.length >= 2 * n ? ao(t.slice(0, -n), n) : null;
+    return {
+      solves: t.length, sessions: sessions.length, total: t.reduce((x, y) => x + y, 0),
+      best: minOf(t), ao5: minOf(st.map((x) => x.ao5)), ao12: minOf(st.map((x) => x.ao12)),
+      ao100: minOf(tl.map((x) => x.ao100)), formN: n, form, formBefore: before,
+    };
+  }
+
+  // Những lần phá kỷ lục một lượt và Ao5, cũ trước mới sau.
+  function records(sessions) {
+    const single = [], avg5 = [];
+    let b1 = Infinity, b5 = Infinity;
+    byTime(sessions).forEach((s) => {
+      const l = live(s), r5 = rolling(l.map((x) => x.ms), 5);
+      l.forEach((x, i) => {
+        if (x.ms < b1) { single.push({ ms: x.ms, by: b1 === Infinity ? null : b1 - x.ms, ts: x.ts, session: s }); b1 = x.ms; }
+        if (r5[i] != null && r5[i] < b5) { avg5.push({ ms: r5[i], by: b5 === Infinity ? null : b5 - r5[i], ts: x.ts, session: s }); b5 = r5[i]; }
+      });
+    });
+    return { single, avg5 };
+  }
+
+  function histogram(times, target = 16) {
+    if (!times.length) return { step: 1000, bins: [] };
+    // Vài lượt quá chậm không được kéo giãn cả biểu đồ: gộp phần trên phân vị 99 vào cột cuối.
+    const lo = Math.min(...times), hi = Math.max(quantile(times, 0.99), lo + 1);
+    const steps = [100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000];
+    const step = steps.find((s) => (hi - lo) / s <= target) || 60000;
+    const from = Math.floor(lo / step) * step, n = Math.max(1, Math.floor((hi - from) / step) + 1);
+    const bins = Array.from({ length: n }, (_, i) => ({ from: from + i * step, to: from + (i + 1) * step, count: 0, open: false }));
+    times.forEach((t) => {
+      const i = Math.floor((t - from) / step);
+      if (i >= n) bins[n - 1].open = true;
+      bins[Math.min(i, n - 1)].count++;
+    });
+    return { step, bins };
+  }
+
+  // Trong một session, lượt đầu có chậm hơn, lượt cuối có mệt không?
+  // Mỗi lượt so với trung bình của chính session đó, rồi gom theo vị trí.
+  const GROUPS = [[1, 5], [6, 10], [11, 20], [21, 30], [31, 50], [51, Infinity]];
+  function withinSession(sessions) {
+    const acc = GROUPS.map(() => ({ d: [], s: new Set() }));
+    sessions.forEach((s) => {
+      const t = live(s).map((x) => x.ms);
+      if (t.length < 12) return;
+      const m = mean(t);
+      t.forEach((x, i) => {
+        const g = GROUPS.findIndex(([a, b]) => i + 1 >= a && i + 1 <= b);
+        acc[g].d.push(x - m); acc[g].s.add(s.id);
+      });
+    });
+    return GROUPS.map(([a, b], i) => ({ label: b === Infinity ? `${a}+` : `${a}–${b}`, from: a, diff: mean(acc[i].d), sessions: acc[i].s.size, solves: acc[i].d.length }))
+      .filter((g) => g.sessions >= 3);
+  }
+
+  const dayKey = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  function perDay(sessions) {
+    const m = new Map();
+    sessions.forEach((s) => { const k = dayKey(s.startedAt); m.set(k, (m.get(k) || 0) + live(s).length); });
+    return m;
+  }
+
+  // Vài câu nhận xét. Câu nào chưa đủ dữ liệu thì không nói.
+  function insights(sessions, now) {
+    const out = [], D = 86400, sec = (ms) => (Math.abs(ms) / 1000).toFixed(2) + " giây";
+    const pick = (a, b) => sessions.filter((s) => s.startedAt > now - a * D && s.startedAt <= now - b * D).flatMap((s) => live(s).map((x) => x.ms));
+    const cur = pick(14, 0), prev = pick(28, 14);
+    if (cur.length >= 30 && prev.length >= 30) {
+      const d = mean(cur) - mean(prev), noise = 2 * Math.sqrt(sd(cur) ** 2 / cur.length + sd(prev) ** 2 / prev.length);
+      if (Math.abs(d) <= noise) out.push({ kind: "flat", text: `Hai tuần nay tốc độ gần như không đổi so với hai tuần trước (chênh ${sec(d)}). Thử đổi bài tập nếu muốn bứt lên.` });
+      else if (d < 0) out.push({ kind: "good", text: `Hai tuần nay nhanh hơn hai tuần trước ${sec(d)} mỗi lượt. Cách tập hiện tại đang hiệu quả.` });
+      else out.push({ kind: "bad", text: `Hai tuần nay chậm hơn hai tuần trước ${sec(d)} mỗi lượt. Nên giảm số lượt và tập lại công thức.` });
+    }
+    const w = withinSession(sessions), avg = mean(sessions.flatMap((s) => live(s).map((x) => x.ms)));
+    const first = w.find((g) => g.from === 1), late = w.filter((g) => g.from >= 21).pop();
+    if (first && first.diff > avg * 0.02) out.push({ kind: "tip", text: `5 lượt đầu mỗi session thường chậm hơn ${sec(first.diff)}. Khởi động vài lượt trước khi tính giờ nghiêm túc.` });
+    if (late && late.diff > avg * 0.02) out.push({ kind: "tip", text: `Từ lượt ${late.from} trở đi thường chậm hơn ${sec(late.diff)}. Có thể tay đã mỏi, nên nghỉ giữa chừng.` });
+    const t = timeline(sessions).map((x) => x.ms);
+    if (t.length >= 200) {
+      const a = sd(t.slice(-100)) / mean(t.slice(-100)), b = sd(t.slice(-200, -100)) / mean(t.slice(-200, -100));
+      if (a < b * 0.85) out.push({ kind: "good", text: "100 lượt gần nhất đều tay hơn hẳn 100 lượt trước đó." });
+      else if (a > b * 1.2) out.push({ kind: "bad", text: "100 lượt gần nhất thất thường hơn 100 lượt trước đó: có lượt rất nhanh nhưng cũng nhiều lượt hỏng nhịp." });
+    }
+    return out.slice(0, 3);
+  }
+
+  // 15360 -> "15.36", 65360 -> "1:05.36". Một lượt thì cắt bớt, trung bình thì làm tròn (như luật WCA).
+  function fmt(ms, round) {
+    if (ms == null || !isFinite(ms)) return "–";
+    const cs = round ? Math.round(ms / 10) : Math.floor(ms / 10), s = Math.floor(cs / 100), h = Math.floor(s / 3600);
+    const c = String(cs % 100).padStart(2, "0"), two = (x) => String(x).padStart(2, "0");
+    if (h) return `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}.${c}`;
+    return s >= 60 ? `${Math.floor(s / 60)}:${two(s % 60)}.${c}` : `${s}.${c}`;
+  }
+
+  root.Stats = { live, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, insights, fmt };
+  if (typeof module !== "undefined") module.exports = root.Stats;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
+// Nói chuyện với thiết bị Haitay. Cùng một giao thức chạy trên hai đường: Bluetooth và cáp USB.
+//
+// Trình tự: kết nối -> đọc thông tin -> đặt giờ -> SYNC -> nhận các bản ghi -> kiểm đủ
+//           -> người dùng chọn chủ đề -> cloud lưu XONG -> ACK(seq cuối) -> thiết bị mới được xóa.
+(function (root) {
+  const F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
+  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3 };
+  const UUID = (n) => `4a17a100-7e1d-4c0b-9b52-00000000000${n}`;
+
+  function crc16(b, n) {
+    let c = 0xffff;
+    for (let i = 0; i < n; i++) { c ^= b[i] << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; }
+    return c;
+  }
+  function unpack(b) {
+    const v = new DataView(b.buffer, b.byteOffset, 16);
+    if (v.getUint16(14, true) !== crc16(b, 14)) return null;
+    return { seq: v.getUint32(0, true), ms: v.getUint32(4, true), ts: v.getUint32(8, true), session: b[12], flags: b[13] };
+  }
+
+  // Bản ghi thô -> session. `info` có bootId, uptime để quy đổi giờ khi thiết bị chưa được đặt giờ.
+  function toSessions(records, info, now) {
+    const recs = [...new Map(records.map((r) => [r.seq, r])).values()].sort((a, b) => a.seq - b.seq);
+    const solves = new Map(), sessions = [];
+    let cur = null;
+    for (const r of recs) {
+      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) t.del = !!(r.flags & F_DEL); continue; }
+      let ts = r.ts, known = true;
+      if (r.flags & F_UNSET) {
+        const boot = r.ts >>> 20, up = r.ts & 0xfffff;
+        known = boot === (info.bootId & 0xfff);           // cùng lần bật máy thì tính ngược ra giờ đúng
+        ts = known ? now - (info.uptime - up) : null;
+      }
+      if (!cur || cur.no !== r.session) { cur = { no: r.session, deviceId: info.deviceId, firstSeq: r.seq, solves: [], estimated: false }; sessions.push(cur); }
+      const s = { seq: r.seq, ms: r.ms, ts, del: false };
+      if (!known) cur.estimated = true;
+      solves.set(r.seq, s); cur.solves.push(s);
+    }
+    // Lượt không rõ giờ: xếp ngay trước lượt có giờ kế tiếp, hoặc coi như vừa xong.
+    let next = now;
+    for (const s of [...sessions].reverse()) for (const x of [...s.solves].reverse()) {
+      if (x.ts == null) x.ts = next - Math.ceil(x.ms / 1000) - 20;
+      next = x.ts;
+    }
+    sessions.forEach((s) => { s.startedAt = s.solves[0].ts; });
+    return sessions;
+  }
+
+  // Gom khung nhận được. Thiếu hay hỏng một bản ghi thì cả lần nhận coi như hỏng, không ACK.
+  class Inbox {
+    constructor() { this.recs = []; this.bad = 0; this.done = new Promise((ok, no) => { this.ok = ok; this.no = no; }); }
+    record(bytes) { const r = unpack(bytes); if (r) this.recs.push(r); else this.bad++; this.onprogress && this.onprogress(this.recs.length); }
+    end(last, count) {
+      if (this.bad || this.recs.length !== count) this.no(new Error(`Nhận thiếu dữ liệu (${this.recs.length}/${count}). Thử lại nhé, máy vẫn giữ nguyên.`));
+      else this.ok({ records: this.recs, last });
+    }
+    frame(b) {  // khung Bluetooth: 0x10 n [n bản ghi] | 0x11 seq_cuối(u32) số_bản_ghi(u32)
+      if (b[0] === 0x10) for (let i = 0; i < b[1]; i++) this.record(b.slice(2 + 16 * i, 18 + 16 * i));
+      else if (b[0] === 0x11) { const v = new DataView(b.buffer, b.byteOffset); this.end(v.getUint32(1, true), v.getUint32(5, true)); }
+    }
+  }
+  const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
+
+  class BleLink {
+    static get supported() { return !!(navigator.bluetooth && navigator.bluetooth.requestDevice); }
+    async connect() {
+      this.dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [UUID(0)] }] });
+      await this.open();
+    }
+    async open() {
+      const g = await this.dev.gatt.connect(), s = await g.getPrimaryService(UUID(0));
+      [this.infoC, this.logC, this.ctrlC] = [await s.getCharacteristic(UUID(1)), await s.getCharacteristic(UUID(3)), await s.getCharacteristic(UUID(4))];
+      await this.logC.startNotifications();
+      this.logC.addEventListener("characteristicvaluechanged", (e) => {
+        const v = e.target.value; this.inbox && this.inbox.frame(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+      });
+    }
+    async info() { return parseInfo(new TextDecoder().decode(await this.infoC.readValue())); }
+    async cmd(op, arg = 0) {
+      if (!this.dev.gatt.connected) await this.open();   // rớt kết nối trong lúc người dùng chọn chủ đề
+      const b = new DataView(new ArrayBuffer(5)); b.setUint8(0, op); b.setUint32(1, arg, true);
+      await this.ctrlC.writeValueWithResponse(b);
+    }
+    async pull(onprogress) { return pull(this, onprogress); }
+    async ack(seq) { await this.cmd(CMD.ACK, seq); }
+    async close() { try { this.dev.gatt.disconnect(); } catch (e) {} }
+  }
+
+  class UsbLink {
+    static get supported() { return !!navigator.serial; }
+    async connect() {
+      this.port = await navigator.serial.requestPort();
+      await this.port.open({ baudRate: 115200 });
+      this.waiters = [];
+      this.loop();
+      await new Promise((r) => setTimeout(r, 1500));      // mở cổng làm bo khởi động lại, đợi nó dậy
+    }
+    async loop() {
+      const dec = new TextDecoder(); let buf = "";
+      this.reader = this.port.readable.getReader();
+      try {
+        for (;;) {
+          const { value, done } = await this.reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n")) >= 0) { this.line(buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
+        }
+      } catch (e) {} finally { this.reader.releaseLock(); }
+    }
+    line(l) {
+      if (l.startsWith("REC ") && this.inbox) this.inbox.record(Uint8Array.from(l.slice(4).match(/../g) || [], (h) => parseInt(h, 16)));
+      else if (l.startsWith("END ") && this.inbox) { const [, a, b] = l.split(" "); this.inbox.end(+a, +b); }
+      else for (const w of [...this.waiters]) if (l.startsWith(w.prefix)) { this.waiters.splice(this.waiters.indexOf(w), 1); w.ok(l); }
+    }
+    expect(prefix) { return withTimeout(new Promise((ok) => this.waiters.push({ prefix, ok })), 4000, "Thiết bị không trả lời. Kiểm tra lại cáp và đúng cổng chưa."); }
+    async send(s) { const w = this.port.writable.getWriter(); await w.write(new TextEncoder().encode(s + "\n")); w.releaseLock(); }
+    async info() { const p = this.expect("INFO "); await this.send("INFO"); return parseInfo((await p).slice(5)); }
+    async cmd(op, arg = 0) { await this.send({ 1: "SYNC", 2: "ACK " + arg, 3: "TIME " + arg }[op]); }
+    async pull(onprogress) { return pull(this, onprogress); }
+    async ack(seq) { const p = this.expect("ACKED "); await this.cmd(CMD.ACK, seq); await p; }
+    async close() { try { await this.reader.cancel(); await this.port.close(); } catch (e) {} }
+  }
+
+  function parseInfo(json) { const j = JSON.parse(json); return { deviceId: j.id, fw: j.fw, bootId: j.boot, uptime: j.up, unsynced: j.n }; }
+  async function pull(link, onprogress) {
+    const now = Math.floor(Date.now() / 1000), info = await link.info();
+    await link.cmd(CMD.SET_TIME, now);
+    link.inbox = new Inbox(); link.inbox.onprogress = onprogress;
+    await link.cmd(CMD.SYNC);
+    const { records, last } = await withTimeout(link.inbox.done, 60000, "Đang nhận thì đứt. Máy vẫn giữ nguyên dữ liệu, thử lại nhé.");
+    return { info, last, sessions: toSessions(records, info, now) };
+  }
+
+  // Thiết bị giả cho chế độ dùng thử: ba session chưa cập nhật.
+  class DemoLink {
+    static get supported() { return true; }
+    async connect() {}
+    async close() {}
+    async ack() { DemoLink.used = true; }
+    async pull(onprogress) {
+      if (DemoLink.used) return { info: { deviceId: "HT-DEMO" }, last: 0, sessions: [] };
+      const now = Math.floor(Date.now() / 1000), mk = (no, ago, n, avg, from) => {
+        const solves = []; let ts = now - ago;
+        for (let i = 0; i < n; i++) { const ms = Math.round(avg * (0.88 + 0.3 * Math.random() ** 1.6 + (i < 3 ? 0.05 : 0))); solves.push({ seq: from + i, ms, ts, del: false }); ts += Math.round(ms / 1000) + 25; }
+        return { no, deviceId: "HT-DEMO", firstSeq: from, startedAt: solves[0].ts, estimated: false, solves };
+      };
+      const sessions = [mk(1, 11000, 32, 17600, 90001), mk(2, 6400, 12, 61500, 90033), mk(3, 3000, 20, 7300, 90045)];
+      for (let i = 1; i <= 8; i++) { await new Promise((r) => setTimeout(r, 90)); onprogress && onprogress(i * 8); }
+      return { info: { deviceId: "HT-DEMO" }, last: 90064, sessions };
+    }
+  }
+
+  root.Link = { BleLink, UsbLink, DemoLink, Inbox, toSessions, unpack, crc16, UUID };
+  if (typeof module !== "undefined") module.exports = root.Link;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
+// Nơi lưu dữ liệu. Hai lớp cùng giao diện: DemoStore (trong trình duyệt) và CloudStore (Supabase).
+(function (root) {
+  const COLORS = ["#ffd500", "#e8e8e8", "#009b48", "#0046ad", "#ff5800", "#b71234"];  // sáu mặt khối Rubik
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "x" + Math.random().toString(36).slice(2) + Date.now().toString(36));
+
+  class DemoStore {
+    constructor() { this.demo = true; this.db = null; }
+    save() { try { localStorage.setItem("haitay-demo", JSON.stringify(this.db)); } catch (e) {} }
+    async user() {
+      try { this.db = this.db || JSON.parse(localStorage.getItem("haitay-demo")); } catch (e) {}
+      return this.db && this.db.user;
+    }
+    async signIn(name) { await this.user(); this.db = this.db || seed(); this.db.user = name; this.save(); }
+    async signUp(name) { return this.signIn(name); }
+    async signOut() { this.db.user = null; this.save(); }
+    async load() { return { topics: this.db.topics, sessions: this.db.sessions }; }
+    async addTopic(name) { const t = { id: uid(), name, color: COLORS[this.db.topics.length % 6] }; this.db.topics.push(t); this.save(); return t; }
+    async renameTopic(id, name) { this.db.topics.find((t) => t.id === id).name = name; this.save(); }
+    async deleteTopic(id) { this.db.topics = this.db.topics.filter((t) => t.id !== id); this.db.sessions.forEach((s) => { if (s.topicId === id) s.topicId = null; }); this.save(); }
+    async moveSession(id, topicId) { this.db.sessions.find((s) => s.id === id).topicId = topicId; this.save(); }
+    async deleteSession(id) { this.db.sessions = this.db.sessions.filter((s) => s.id !== id); this.save(); }
+    async setDeleted(session, seq, del) { this.db.sessions.find((s) => s.id === session.id).solves.find((x) => x.seq === seq).del = del; this.save(); }
+    async importAll(list) {
+      let added = 0;
+      for (const n of list) {
+        let s = this.db.sessions.find((x) => x.deviceId === n.deviceId && x.firstSeq === n.firstSeq);
+        if (!s) { s = { id: uid(), deviceId: n.deviceId, firstSeq: n.firstSeq, topicId: n.topicId, startedAt: n.startedAt, estimated: n.estimated, solves: [] }; this.db.sessions.push(s); }
+        const have = new Set(s.solves.map((x) => x.seq));
+        n.solves.forEach((x) => { if (!have.has(x.seq)) { s.solves.push({ ...x }); added++; } });
+      }
+      this.save();
+      return added;
+    }
+  }
+
+  class CloudStore {
+    constructor(cfg) { this.sb = root.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); }
+    // Supabase đăng nhập bằng email, nên tên đăng nhập được ghép thành một địa chỉ giả, không gửi thư đi đâu.
+    email(name) { return name.trim().toLowerCase() + "@haitay-user.com"; }
+    check({ data, error }) {
+      if (!error) return data;
+      const m = error.message || "";
+      if (/invalid login/i.test(m)) throw new Error("Sai tên hoặc mật khẩu.");
+      if (/already registered/i.test(m)) throw new Error("Tên này có người dùng rồi, chọn tên khác nhé.");
+      if (/password/i.test(m) && /6|short|weak/i.test(m)) throw new Error("Mật khẩu cần ít nhất 6 ký tự.");
+      if (/fetch/i.test(m)) throw new Error("Không vào được cloud. Kiểm tra mạng, hoặc dự án Supabase đang tạm dừng.");
+      throw new Error(m);
+    }
+    async user() { const { data } = await this.sb.auth.getSession(); return data.session && data.session.user.email.split("@")[0]; }
+    async signIn(name, password) { this.check(await this.sb.auth.signInWithPassword({ email: this.email(name), password })); }
+    async signUp(name, password) {
+      const d = this.check(await this.sb.auth.signUp({ email: this.email(name), password }));
+      if (!d.session) throw new Error("Supabase đang bật xác minh email. Vào Authentication > Sign In / Providers > Email, tắt “Confirm email”.");
+    }
+    async signOut() { await this.sb.auth.signOut(); }
+    async all(table, cols, ...order) {  // Supabase trả tối đa 1000 dòng một lần, nên phải lật trang
+      const out = [];
+      for (let from = 0; ; from += 1000) {
+        let q = this.sb.from(table).select(cols);
+        order.forEach((o) => { q = q.order(o); });
+        const rows = this.check(await q.range(from, from + 999));
+        out.push(...rows);
+        if (rows.length < 1000) return out;
+      }
+    }
+    async load() {
+      const [topics, ss, sv] = await Promise.all([
+        this.all("topics", "id,name,color", "created_at", "id"),
+        this.all("sessions", "id,topic_id,device_id,first_seq,started_at,estimated", "started_at", "id"),
+        this.all("solves", "session_id,seq,time_ms,ts,deleted", "session_id", "seq"),
+      ]);
+      const map = new Map(ss.map((s) => [s.id, { id: s.id, topicId: s.topic_id, deviceId: s.device_id, firstSeq: s.first_seq, startedAt: s.started_at, estimated: s.estimated, solves: [] }]));
+      sv.forEach((x) => { const s = map.get(x.session_id); if (s) s.solves.push({ seq: x.seq, ms: x.time_ms, ts: x.ts, del: x.deleted }); });
+      this.n = topics.length;
+      return { topics, sessions: [...map.values()] };
+    }
+    async addTopic(name) { const t = this.check(await this.sb.from("topics").insert({ name, color: COLORS[(this.n || 0) % 6] }).select("id,name,color").single()); this.n++; return t; }
+    async renameTopic(id, name) { this.check(await this.sb.from("topics").update({ name }).eq("id", id)); }
+    async deleteTopic(id) { this.check(await this.sb.from("topics").delete().eq("id", id)); }
+    async moveSession(id, topicId) { this.check(await this.sb.from("sessions").update({ topic_id: topicId }).eq("id", id)); }
+    async deleteSession(id) { this.check(await this.sb.from("sessions").delete().eq("id", id)); }
+    async setDeleted(session, seq, del) { this.check(await this.sb.from("solves").update({ deleted: del }).eq("session_id", session.id).eq("seq", seq)); }
+    // Một lệnh, một giao dịch: hoặc vào hết, hoặc không vào gì. Trả về rồi mới được ACK thiết bị.
+    async importAll(list) {
+      return this.check(await this.sb.rpc("import_sessions", {
+        p: list.map((s) => ({ device_id: s.deviceId, first_seq: s.firstSeq, topic_id: s.topicId, started_at: s.startedAt, estimated: s.estimated, solves: s.solves.map((x) => [x.seq, x.ms, x.ts, x.del]) })),
+      }));
+    }
+  }
+
+  // Dữ liệu mẫu: một người tập 13 tuần, tiến bộ dần. Bộ sinh số có hạt giống nên lần nào cũng giống nhau.
+  function seed() {
+    let a = 20261225;
+    const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+    const topics = [["3x3", 0], ["4x4", 3], ["Pyraminx", 2]].map(([name, c]) => ({ id: uid(), name, color: COLORS[c] }));
+    const plan = [[topics[0].id, 58, 26500, 17900, 14, 46], [topics[1].id, 15, 78000, 62000, 6, 16], [topics[2].id, 13, 10800, 7300, 12, 34], [null, 2, 18600, 18200, 12, 20]];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const sessions = []; let seq = 1;
+    plan.forEach(([topicId, n, start, end, lo, hi], pi) => {
+      for (let i = 0; i < n; i++) {
+        const back = pi === 3 ? 3 - i : 91 - Math.floor((i + rnd() * 0.8) * (90 / n)), p = 1 - back / 91;
+        const startedAt = Math.floor(today.getTime() / 1000) - Math.max(1, back) * 86400 + Math.round(19 * 3600 + rnd() * 10000);
+        const level = end + (start - end) * Math.exp(-2.1 * p) * (1 + 0.035 * gauss()), count = lo + Math.floor(rnd() * (hi - lo));
+        const solves = []; let ts = startedAt;
+        for (let k = 0; k < count; k++) {
+          const warm = k < 5 ? 0.07 * (1 - k / 6) : 0, tired = k > 30 ? 0.035 : 0;
+          const ms = Math.round(level * Math.max(0.74, Math.exp(0.115 * gauss()) + warm + tired + (rnd() < 0.03 ? 0.35 : 0)));
+          solves.push({ seq: seq++, ms, ts, del: rnd() < 0.02 }); ts += Math.round(ms / 1000) + 20 + Math.floor(rnd() * 25);
+        }
+        sessions.push({ id: uid(), topicId, deviceId: "HT-DEMO", firstSeq: solves[0].seq, startedAt, estimated: false, solves });
+      }
+    });
+    return { user: null, topics, sessions };
+  }
+
+  root.Store = { DemoStore, CloudStore, seed, COLORS };
+  if (typeof module !== "undefined") module.exports = root.Store;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>
+// Biểu đồ SVG tự vẽ, không dùng thư viện. Mỗi hàm nhận một thẻ div và dữ liệu đã tính ở stats.js.
+(function (root) {
+  const { fmt } = root.Stats, esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const tip = () => document.getElementById("tip");
+  function showTip(x, y, text) {
+    const t = tip(); t.hidden = false; t.textContent = text;
+    const w = t.offsetWidth, h = t.offsetHeight;
+    t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + "px";
+    t.style.top = (y - h - 14 < 6 ? y + 18 : y - h - 14) + "px";
+  }
+  const hideTip = () => { tip().hidden = true; };
+
+  // Vạch chia tròn số trên trục
+  function ticks(lo, hi, n) {
+    const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw), out = [];
+    for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-6; v += step) out.push(v);
+    return out;
+  }
+  const axisSec = (ms) => (ms >= 60000 ? `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}` : String(+(ms / 1000).toFixed(1)));
+
+  // Vẽ lại khi khung đổi bề rộng
+  const jobs = new WeakMap(), ro = new ResizeObserver((es) => es.forEach((e) => { const j = jobs.get(e.target); if (j && Math.abs(j.w - e.contentRect.width) > 1) j.run(); }));
+  function draw(el, fn) { const j = { w: 0, run() { j.w = el.clientWidth; if (j.w > 40) fn(j.w); } }; jobs.set(el, j); ro.observe(el); j.run(); }
+  const svg = (w, h, label, body) => `<svg viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="${esc(label)}">${body}</svg>`;
+
+  function frame(w, h, lo, hi, m, unit) {
+    const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (h - m.t - m.b);
+    const g = ticks(lo, hi, 5).map((v) => `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${axisSec(v)}</text>`).join("");
+    return { y, g: g + `<text x="${m.l - 8}" y="${m.t - 9}" text-anchor="end">${unit}</text>` };
+  }
+  // Rê chuột hoặc chạm: tìm điểm gần nhất theo chiều ngang, kẻ một đường dọc
+  function hover(el, w, h, m, xs, text, onclick) {
+    const s = el.querySelector("svg"), line = s.querySelector(".cross");
+    const at = (e) => { const r = s.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * w; let b = 0; xs.forEach((x, i) => { if (Math.abs(x - px) < Math.abs(xs[b] - px)) b = i; }); return { i: b, r }; };
+    s.onpointermove = (e) => { const { i, r } = at(e); line.setAttribute("x1", xs[i]); line.setAttribute("x2", xs[i]); line.style.opacity = 1; showTip(r.left + (xs[i] / w) * r.width, r.top + 24, text(i)); };
+    s.onpointerleave = () => { line.style.opacity = 0; hideTip(); };
+    if (onclick) { s.style.cursor = "pointer"; s.onclick = (e) => { hideTip(); onclick(at(e).i); }; }
+  }
+  const cross = (h, m) => `<line class="cross" y1="${m.t}" y2="${h - m.b}" stroke="var(--ink-2)" style="opacity:0"/>`;
+  const path = (pts) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+  const dm = (ts) => { const d = new Date(ts * 1000); return `${d.getDate()}/${d.getMonth() + 1}`; };
+  function xLabels(n, x, w, h, m, label) {
+    const k = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((w - m.l - m.r) / 70)))), out = [];
+    for (let i = n - 1; i >= 0; i -= k) out.push(`<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${label(i)}</text>`);
+    return out.join("");
+  }
+
+  // Mỗi session một điểm: đường trung bình, dải nửa số lượt ở giữa, chấm lượt nhanh nhất
+  function progress(el, rows, onpick) {
+    draw(el, (w) => {
+      const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, all = rows.flatMap((r) => [r.best, r.q1, r.q3, r.mean]);
+      const pad = (Math.max(...all) - Math.min(...all)) * 0.08 || 500, f = frame(w, h, Math.max(0, Math.min(...all) - pad), Math.max(...all) + pad, m, "giây");
+      const x = (i) => (rows.length === 1 ? w / 2 : m.l + 8 + (i / (rows.length - 1)) * (w - m.l - m.r - 16)), n = rows.length, rad = n > 45 ? 3 : 4;
+      const band = path(rows.map((r, i) => [x(i), f.y(r.q3)])) + path([...rows].reverse().map((r, i) => [x(n - 1 - i), f.y(r.q1)])).replace("M", "L") + "Z";
+      const b = rows.reduce((a, r, i) => (r.best < rows[a].best ? i : a), 0);
+      el.innerHTML = svg(w, h, `Trung bình từng session, từ ${fmt(rows[0].mean, 1)} tới ${fmt(rows[n - 1].mean, 1)} giây`,
+        f.g + `<path d="${band}" fill="var(--band)"/>` + cross(h, m) +
+        rows.map((r, i) => `<circle cx="${x(i)}" cy="${f.y(r.best)}" r="${rad}" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/>`).join("") +
+        `<path d="${path(rows.map((r, i) => [x(i), f.y(r.mean)]))}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>` + (n === 1 ? `<circle cx="${x(0)}" cy="${f.y(rows[0].mean)}" r="5" fill="var(--s1)"/>` : "") +
+        `<text class="v" x="${Math.min(x(b), w - m.r - 16)}" y="${f.y(rows[b].best) + 19}" text-anchor="middle">${fmt(rows[b].best)}</text>` +
+        xLabels(n, x, w, h, m, (i) => dm(rows[i].startedAt)));
+      hover(el, w, h, m, rows.map((_, i) => x(i)), (i) => `${root.App.when(rows[i].startedAt)}\nTrung bình ${fmt(rows[i].mean, 1)}, nhanh nhất ${fmt(rows[i].best)}\n${rows[i].count} lượt`, onpick);
+    });
+  }
+
+  // Từng lượt một: chấm mờ là lượt lẻ, hai đường là Ao12 và Ao100
+  function solves(el, tl) {
+    draw(el, (w) => {
+      const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, t = tl.map((p) => p.ms), lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
+      const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây"), n = tl.length, x = (i) => (n === 1 ? w / 2 : m.l + 4 + (i / (n - 1)) * (w - m.l - m.r - 8)), cy = (v) => f.y(Math.min(v, hi + pad));
+      const line = (key, col) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || (key === "ao12" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`; };
+      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0`).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
+      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}\nAo12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
+    });
+  }
+
+  function columns(el, bars, { h = 210, label, tipText, min = 0, axis, ref, every, colorOf }) {
+    draw(el, (w) => {
+      const m = { l: 44, r: ref ? 10 : 6, t: 24, b: bars.some((q) => q.v < 0) ? 46 : 26 }, v = bars.map((b) => b.v), lo = Math.min(min, ...v), hi = Math.max(...v, min + 1), f0 = axis ? frame(w, h, lo, hi * 1.06, m, axis) : null;
+      const y = f0 ? f0.y : (q) => m.t + (1 - (q - lo) / (hi - lo)) * (h - m.t - m.b), left = f0 ? m.l : 4, slot = (w - left - m.r) / bars.length, bw = Math.min(24 + (bars.length < 9 ? 20 : 0), Math.max(1.5, slot - 2)), x = (i) => left + slot * (i + 0.5), y0 = y(Math.max(lo, 0)), top = bars.reduce((a, b, i) => (b.v > bars[a].v ? i : a), 0);
+      const rect = (b, i) => { const a = y(b.v), up = b.v >= 0, H = Math.max(1, Math.abs(y0 - a)), r = Math.min(4, bw / 2, H), X = x(i) - bw / 2; const d = up ? `M${X},${y0}v${-(H - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${H - r}z` : `M${X},${y0}v${H - r}q0,${r} ${r},${r}h${bw - 2 * r}q${r},0 ${r},${-r}v${-(H - r)}z`; return `<path d="${d}" fill="${colorOf ? colorOf(b) : "var(--s1)"}"/>`; };
+      const skip = every || Math.ceil((bars.length * 46) / (w - left));
+      el.innerHTML = svg(w, h, label, (f0 ? f0.g : "") + bars.map(rect).join("") + `<line x1="${left}" x2="${w - m.r}" y1="${y0}" y2="${y0}" stroke="var(--ink-2)"/>` +
+        bars.map((b, i) => (b.text && (b.always || i === top) ? `<text class="v" x="${x(i)}" y="${b.v >= 0 ? y(b.v) - 7 : y(b.v) + 16}" text-anchor="middle">${b.text}</text>` : "")).join("") +
+        (ref ? `<line x1="${left}" x2="${w - m.r}" y1="${y(ref.v)}" y2="${y(ref.v)}" stroke="var(--ink-2)" stroke-width="1.5" stroke-dasharray="6 4"/><text class="v" x="${w - m.r}" y="${m.t - 9}" text-anchor="end">${ref.text}</text>` : "") +
+        bars.map((b, i) => (i % skip === 0 ? `<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${b.x}</text>` : "")).join("") + cross(h, m));
+      hover(el, w, h, m, bars.map((_, i) => x(i)), tipText);
+    });
+  }
+
+  function calendar(el, map, end, weeks) {
+    const last = new Date(end * 1000); last.setHours(0, 0, 0, 0);
+    const start = new Date(last); start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * (weeks - 1));
+    const max = Math.max(...map.values(), 1), cells = [];
+    for (let i = 0; i < weeks * 7; i++) {
+      const d = new Date(start); d.setDate(d.getDate() + i);
+      const n = map.get(root.Stats.dayKey(d / 1000)) || 0, k = n ? Math.min(4, Math.ceil((n / max) * 4)) : 0;
+      cells.push(d > last ? `<i class="x"></i>` : `<i style="background:var(--h${k})" data-t="${d.getDate()}/${d.getMonth() + 1}: ${n ? n + " lượt" : "không tập"}"></i>`);
+    }
+    el.innerHTML = `<div class="calw"><div class="dn"><span>T2</span><span></span><span>T4</span><span></span><span>T6</span><span></span><span>CN</span></div><div class="cal" role="img" aria-label="Lịch tập ${weeks} tuần gần nhất, ${map.size} ngày có tập">${cells.join("")}</div></div>`;
+    const cal = el.querySelector(".cal"); el.firstChild.scrollLeft = 9999;
+    cal.onpointermove = (e) => { const t = e.target.dataset.t; if (t) { const r = e.target.getBoundingClientRect(); showTip(r.left + 8, r.top, t); } else hideTip(); };
+    cal.onpointerleave = hideTip;
+  }
+  root.Charts = { progress, solves, columns, calendar, axisSec, esc, hideTip };
+})(window);
+</script>
+<script>
+(function (root) {
+  const S = root.Stats, C = root.Charts, L = root.Link, { fmt } = S, { esc } = C, $ = (q, el = document) => el.querySelector(q);
+  const cfg = root.HAITAY_CONFIG || {}, cloud = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
+  let store, me, data = { topics: [], sessions: [] }, view = null, range = 0, mode = "session", more = false;
+  const NONE = "none", now = () => Math.floor(Date.now() / 1000), p2 = (n) => String(n).padStart(2, "0");
+  const when = (ts) => { const d = new Date(ts * 1000); return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const span = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ ${m % 60} phút`; };
+  const vi = String, sticker = (t) => (t ? `<span class="sticker" style="background:${esc(t.color)}"></span>` : `<span class="sticker none"></span>`);
+  const inTopic = (id) => data.sessions.filter((s) => (s.topicId || NONE) === id);
+  function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 5000); }
+  async function attempt(fn) { try { return await fn(); } catch (e) { toast(e.message); throw e; } }
+  async function reload() { data = await store.load(); if (view !== NONE && !data.topics.some((t) => t.id === view)) view = data.topics[0] ? data.topics[0].id : NONE; render(); }
+
+  // Bấm nút hoặc gõ Enter trong ô nhập
+  function onSubmit(f, fn) {
+    f.onsubmit = (e) => e.preventDefault();
+    f.querySelectorAll("button:not([data-x])").forEach((b) => { b.type = "button"; b.onclick = () => fn(b); });
+    f.onkeydown = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); fn(null); } };
+  }
+
+  // ---------- đăng nhập ----------
+  function login() {
+    const hand = `<svg class="hand" viewBox="0 0 64 72" aria-hidden="true"><path d="M20 68c-7-6-12-15-15-24-1-4 4-6 7-3l6 8V14c0-5 7-5 7 0v20V8c0-5 7-5 7 0v26V11c0-5 7-5 7 0v24V18c0-5 7-5 7 0v30c0 9-3 15-8 20z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
+    $("#app").innerHTML = `<div class="login"><div style="text-align:center"><h1 class="brand">Haitay</h1><p class="muted">Đo từng giây, thấy từng tiến bộ.</p></div>
+      <div class="mat"><div class="pad">${hand}</div><div class="lcd"><form>
+        <label>Tên đăng nhập<input name="u" required autocomplete="username" pattern="[A-Za-z0-9_]{3,20}" title="3 đến 20 ký tự: chữ không dấu, số, gạch dưới"></label>
+        ${cloud ? `<label>Mật khẩu<input name="p" type="password" required minlength="6" autocomplete="current-password"></label>` : ""}
+        <p class="err small" hidden></p><button class="primary" value="in">${cloud ? "Đăng nhập" : "Vào dùng thử"}</button>${cloud ? `<button class="plain" value="up">Tạo tài khoản mới</button>` : ""}
+      </form></div><div class="pad"><span style="transform:scaleX(-1);display:block">${hand}</span></div></div>
+      ${cloud ? "" : `<p class="muted small" style="max-width:52ch;text-align:center">Đang ở chế độ dùng thử với dữ liệu mẫu, gõ tên nào cũng được. Điền khóa Supabase vào config.js để lưu lên cloud.</p>`}</div>`;
+    const go = async (up) => {
+      const f = $("form"), err = $(".err", f); if (!f.reportValidity()) return; err.hidden = true;
+      f.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      try { await store[up ? "signUp" : "signIn"](f.u.value, f.p && f.p.value); me = f.u.value; await reload(); }
+      catch (x) { err.textContent = x.message; err.hidden = false; f.querySelectorAll("button").forEach((b) => { b.disabled = false; }); }
+    };
+    onSubmit($("form"), (b) => go(b && b.value === "up"));
+  }
+
+  // ---------- khung trang ----------
+  function render() {
+    C.hideTip();
+    const loose = inTopic(NONE).length;
+    $("#app").innerHTML = `<header class="top"><div class="in"><div class="row"><span class="brand grow">Haitay</span>
+        <button class="primary" id="pull">Cập nhật từ thiết bị</button><span class="muted small me">${esc(me)}</span><button class="plain" id="out">Đăng xuất</button></div>
+        <nav aria-label="Chủ đề">${data.topics.map((t) => `<button data-v="${t.id}" ${view === t.id ? 'aria-current="page"' : ""}>${sticker(t)}${esc(t.name)}</button>`).join("")}
+        ${loose || view === NONE ? `<button data-v="${NONE}" ${view === NONE ? 'aria-current="page"' : ""}>${sticker()}Chưa phân loại (${loose})</button>` : ""}
+        <button id="add">+ Chủ đề mới</button></nav></div></header><main></main>`;
+    document.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { view = b.dataset.v; more = false; render(); }; });
+    $("#add").onclick = async () => { const n = await ask("Chủ đề mới", "Ví dụ: 5x5, Megaminx, 3x3 một tay", "", "Tạo chủ đề"); if (n) await attempt(async () => { view = (await store.addTopic(n)).id; await reload(); }); };
+    $("#out").onclick = async () => { await store.signOut(); login(); };
+    $("#pull").onclick = importFlow;
+    view === NONE ? loosePage($("main")) : topicPage($("main"), data.topics.find((t) => t.id === view));
+  }
+
+  // ---------- dashboard của một chủ đề ----------
+  function topicPage(main, topic) {
+    const all = inTopic(topic.id).filter((s) => S.live(s).length), list = S.byTime(range ? all.filter((s) => s.startedAt > now() - range * 86400) : all);
+    const head = `<div class="row"><h1 class="grow row">${sticker(topic)}${esc(topic.name)}</h1>
+      <div class="seg" role="group" aria-label="Khoảng thời gian">${[[0, "Tất cả"], [30, "30 ngày"], [7, "7 ngày"]].map(([d, n]) => `<button data-r="${d}" aria-pressed="${range === d}">${n}</button>`).join("")}</div>
+      <button class="plain" id="ren">Đổi tên</button><button class="plain danger" id="del">Xóa chủ đề</button></div>`;
+    const wire = () => {
+      main.querySelectorAll("[data-r]").forEach((b) => { b.onclick = () => { range = +b.dataset.r; render(); }; });
+      $("#ren").onclick = async () => { const n = await ask("Đổi tên chủ đề", "Tên mới", topic.name, "Lưu tên"); if (n) await attempt(async () => { await store.renameTopic(topic.id, n); await reload(); }); };
+      $("#del").onclick = async () => { if (await sure(`Xóa chủ đề ${topic.name}?`, `${inTopic(topic.id).length} session bên trong không mất, chúng chuyển về Chưa phân loại.`, "Xóa chủ đề")) await attempt(async () => { await store.deleteTopic(topic.id); await reload(); }); };
+    };
+    if (!list.length) {
+      main.innerHTML = head + `<div class="panel"><h2>${all.length ? "Không có lượt nào trong khoảng này" : "Chủ đề này chưa có session nào"}</h2><p class="muted">${all.length ? "Chọn khoảng dài hơn để xem lại." : "Tập xong, bấm nút Đồng bộ trên Haitay rồi bấm “Cập nhật từ thiết bị” ở góc trên."}</p></div>`;
+      return wire();
+    }
+    const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.ms));
+    const diff = a.formBefore == null ? null : a.form - a.formBefore;
+    main.innerHTML = head + `
+      <section class="mat" aria-label="Tóm tắt">
+        <div class="pad"><span class="lab">Lượt nhanh nhất</span><span class="num">${fmt(a.best)}</span></div>
+        <div class="lcd"><span class="lab">${a.formN ? `Phong độ: Ao${a.formN} mới nhất` : "Lượt gần nhất"}</span><div class="num">${fmt(a.formN ? a.form : tl[tl.length - 1].ms, !!a.formN)}</div>
+          <span class="lab">${diff == null ? `Cần ít nhất ${2 * (a.formN || 5)} lượt để so với trước đó` : Math.abs(diff) < 10 ? `Ngang với ${a.formN} lượt trước đó` : `${diff < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(diff), 1)} giây so với ${a.formN} lượt trước đó`}</span></div>
+        <div class="pad"><span class="lab">Ao5 tốt nhất</span><span class="num">${fmt(a.ao5, 1)}</span></div>
+      </section>
+      <section class="facts">${[["Ao12 tốt nhất", fmt(a.ao12, 1)], ["Ao100 tốt nhất", fmt(a.ao100, 1)], ["Số lượt", vi(a.solves)], ["Số session", vi(a.sessions)], ["Tổng thời gian giải", span(a.total)]].map(([l, v]) => `<div><div class="muted small">${l}</div><div class="num">${v}</div></div>`).join("")}</section>
+      ${notes.length ? `<ul class="notes" aria-label="Nhận xét">${notes.map((n) => `<li class="${n.kind}"><b aria-hidden="true">${{ good: "▼", bad: "▲", flat: "=", tip: "!" }[n.kind]}</b><span>${n.text}</span></li>`).join("")}</ul>` : ""}
+      <section class="panel"><div class="head"><div><h2>Tiến bộ</h2><p class="muted small">${mode === "session" ? "Mỗi điểm là một session. Bấm vào để xem từng lượt." : "Mỗi chấm mờ là một lượt giải."} Càng thấp càng nhanh.</p></div>
+        <div class="seg" role="group" aria-label="Cách xem">${[["session", "Theo session"], ["solve", "Theo lượt"]].map(([k, n]) => `<button data-m="${k}" aria-pressed="${mode === k}">${n}</button>`).join("")}</div></div>
+        <div class="legend">${mode === "session" ? `<span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="a"></i>Một nửa số lượt nằm trong dải này</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span>` : `<span><i class="d" style="background:var(--dot)"></i>Từng lượt</span><span><i class="l" style="background:var(--s1)"></i>Ao12</span><span><i class="l" style="background:var(--s2)"></i>Ao100</span>`}</div><div id="c1"></div></section>
+      <div class="two"><section class="panel"><div class="head"><div><h2>Thường giải mất bao lâu</h2><p class="muted small">Số lượt rơi vào mỗi khoảng thời gian</p></div></div><div id="c2"></div></section>
+        <section class="panel"><div class="head"><div><h2>Nhịp trong một session</h2><p class="muted small">Lượt thứ mấy thì nhanh hay chậm hơn trung bình của chính session đó</p></div></div><div id="c3"></div></section></div>
+      <div class="two"><section class="panel"><div class="head"><h2>Các lần phá kỷ lục</h2></div><ul class="pb">${[...rec.single].reverse().slice(0, 6).map((r) => `<li><span class="num">${fmt(r.ms)}</span><span class="muted small">${when(r.ts)}</span><span class="small">${r.by == null ? "lượt đầu tiên" : `nhanh hơn ${fmt(r.by)}`}</span></li>`).join("")}</ul></section>
+        <section class="panel"><div class="head"><div><h2>Lịch tập</h2><p class="muted small">Ô càng đậm, hôm đó tập càng nhiều</p></div></div><div id="c4"></div></section></div>
+      <section class="panel"><div class="head"><div><h2>Các session</h2><p class="muted small">Đánh số theo thứ tự thời gian trong chủ đề</p></div></div>${table(rows, all)}</section>`;
+    wire();
+    main.querySelectorAll("[data-m]").forEach((b) => { b.onclick = () => { mode = b.dataset.m; render(); }; });
+    if (mode === "session") C.progress($("#c1"), rows, (i) => detail(rows[i].id)); else C.solves($("#c1"), tl);
+    C.columns($("#c2"), hist.bins.map((b) => ({ v: b.count, x: C.axisSec(b.from) + (b.open ? "+" : ""), text: vi(b.count), b })), { label: "Phân bố thời gian giải", tipText: (i) => { const b = hist.bins[i]; return `${b.open ? `Từ ${C.axisSec(b.from)} giây trở lên` : `${C.axisSec(b.from)} đến ${C.axisSec(b.to)} giây`}\n${b.count} lượt (${Math.round((b.count / a.solves) * 100)} %)`; } });
+    if (ws.length >= 2) C.columns($("#c3"), ws.map((g) => ({ v: g.diff, x: g.label, text: `${g.diff > 0 ? "+" : "−"}${(Math.abs(g.diff) / 1000).toFixed(2)}`, always: true })), { label: "Chênh lệch so với trung bình session, theo vị trí lượt", every: 1, colorOf: (b) => (b.v > 0 ? "var(--s2)" : "var(--s1)"), tipText: (i) => `Lượt ${ws[i].label}: ${ws[i].diff > 0 ? "chậm" : "nhanh"} hơn ${(Math.abs(ws[i].diff) / 1000).toFixed(2)} giây\nTính từ ${ws[i].sessions} session` });
+    else $("#c3").innerHTML = `<p class="muted">Cần ít nhất 3 session có từ 12 lượt trở lên.</p>`;
+    C.calendar($("#c4"), S.perDay(list), now(), range === 7 ? 2 : range === 30 ? 5 : Math.min(26, Math.max(8, Math.ceil((now() - list[0].startedAt) / 604800) + 1)));
+    wireTable(main);
+  }
+
+  function table(rows, all) {
+    const num = new Map(S.byTime(all).map((s, i) => [s.id, i + 1]));
+    const show = more ? rows : rows.slice(-10);
+    return `<div class="tw"><table><thead><tr><th>Session</th><th>Lượt</th><th>Trung bình</th><th>Nhanh nhất</th><th>Ao5 tốt nhất</th><th>Ao12 tốt nhất</th><th>Độ lệch</th></tr></thead><tbody>${[...show].reverse().map((r) => `<tr class="go" data-s="${r.id}"><td><button class="link">#${num.get(r.id)}</button> ${when(r.startedAt)}${r.estimated ? " (ước lượng)" : ""}</td><td>${r.count}</td><td class="num">${fmt(r.mean, 1)}</td><td class="num">${fmt(r.best)}</td><td class="num">${fmt(r.ao5, 1)}</td><td class="num">${fmt(r.ao12, 1)}</td><td class="num">${fmt(r.sd, 1)}</td></tr>`).join("")}</tbody></table></div>${rows.length > show.length ? `<p style="margin-top:12px"><button id="more">Xem cả ${rows.length} session</button></p>` : ""}`;
+  }
+  function wireTable(el) { const m = $("#more"); if (m) m.onclick = () => { more = true; const y = scrollY; render(); scrollTo(0, y); }; el.querySelectorAll("tr[data-s]").forEach((r) => { r.onclick = () => detail(r.dataset.s); }); }
+
+  const options = (sel, extra = "") => data.topics.map((t) => `<option value="${t.id}" ${sel === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("") + `<option value="${NONE}" ${sel === NONE ? "selected" : ""}>Chưa phân loại</option>` + extra;
+
+  function loosePage(main) {
+    const list = S.byTime(inTopic(NONE)).reverse();
+    main.innerHTML = `<div><h1>Chưa phân loại</h1><p class="muted">Chọn chủ đề cho từng session, nó sẽ được tính vào dashboard của chủ đề đó.</p></div>` + (list.length ? `<section class="panel">${list.map((s) => { const r = S.sessionStats(s); return `<div class="imp"><div><button class="link" data-o="${s.id}">${when(s.startedAt)}</button><div class="muted small">${r.count} lượt, trung bình ${fmt(r.mean, 1)}, nhanh nhất ${fmt(r.best)}</div></div><select data-s="${s.id}" aria-label="Chủ đề của session ${when(s.startedAt)}">${options(NONE)}</select></div>`; }).join("")}</section>` : `<div class="panel"><p>Mọi session đều đã có chủ đề.</p></div>`);
+    main.querySelectorAll("[data-o]").forEach((b) => { b.onclick = () => detail(b.dataset.o); });
+    main.querySelectorAll("select").forEach((x) => { x.onchange = () => attempt(async () => { await store.moveSession(x.dataset.s, x.value); toast(`Đã chuyển vào ${data.topics.find((t) => t.id === x.value).name}`); await reload(); }); });
+  }
+
+  // ---------- hộp thoại ----------
+  const dlg = () => $("#dlg");
+  function open(html) { const d = dlg(); C.hideTip(); d.innerHTML = `<div class="stack">${html}</div>`; if (!d.open) d.showModal(); return d; }
+  const closeDlg = () => dlg().close();
+  function form(html, read) { return new Promise((ok) => { const d = open(html); let v = null; d.onclose = () => { d.onclose = null; ok(v); }; const f = $("form", d); onSubmit(f, () => { if (f.reportValidity()) { v = read(f); d.close(); } }); $("[data-x]", d).onclick = () => d.close(); }); }
+  const ask = (title, hint, value, go) => form(`<h2>${title}</h2><form class="stack"><input name="v" required maxlength="40" value="${esc(value)}" placeholder="${esc(hint)}" aria-label="${title}"><div class="row end"><button type="button" data-x>Thôi</button><button class="primary">${go}</button></div></form>`, (f) => f.v.value.trim());
+  const sure = (title, text, go) => form(`<h2>${esc(title)}</h2><p>${esc(text)}</p><form class="row end"><button type="button" data-x>Thôi</button><button class="danger">${go}</button></form>`, () => true);
+
+  function detail(id) {
+    const s = data.sessions.find((x) => x.id === id), r = S.sessionStats(s), l = S.live(s);
+    const d = open(`<div class="row"><h2 class="grow">Session ${when(s.startedAt)}</h2><button data-x>Đóng</button></div>
+      <div class="facts" style="padding:0">${[["Lượt", r.count], ["Trung bình", fmt(r.mean, 1)], ["Nhanh nhất", fmt(r.best)], ["Ao5 tốt nhất", fmt(r.ao5, 1)], ["Ao12 tốt nhất", fmt(r.ao12, 1)]].map(([a, b]) => `<div><div class="muted small">${a}</div><div class="num">${b}</div></div>`).join("")}</div>
+      <div id="cd"></div><div class="row"><label class="row">Chủ đề <select>${options(s.topicId || NONE)}</select></label><span class="grow"></span><button class="danger" id="ds">Xóa session</button></div>
+      <div class="tw"><table><thead><tr><th>Lượt</th><th>Thời gian</th><th>Lúc</th><th></th></tr></thead><tbody>${s.solves.map((x, i) => `<tr class="${x.del ? "off" : ""}"><td>${i + 1}</td><td class="num">${fmt(x.ms)}</td><td>${when(x.ts).slice(11)}</td><td><button class="link" data-q="${x.seq}">${x.del ? "Lấy lại" : "Bỏ lượt"}</button></td></tr>`).join("")}</tbody></table></div>`);
+    if (l.length) C.columns($("#cd"), l.map((x, i) => ({ v: x.ms, x: i + 1, ms: x.ms })), { h: 190, axis: "giây", label: "Thời gian từng lượt trong session", ref: { v: r.mean, text: `Trung bình ${fmt(r.mean, 1)}` }, tipText: (i) => `Lượt ${s.solves.indexOf(l[i]) + 1}: ${fmt(l[i].ms)}` });
+    $("[data-x]", d).onclick = closeDlg;
+    $("select", d).onchange = (e) => attempt(async () => { await store.moveSession(id, e.target.value === NONE ? null : e.target.value); closeDlg(); toast("Đã chuyển session"); await reload(); });
+    $("#ds").onclick = async () => { if (await sure("Xóa session này?", `${s.solves.length} lượt sẽ mất hẳn khỏi cloud, không lấy lại được.`, "Xóa session")) await attempt(async () => { await store.deleteSession(id); await reload(); }); };
+    d.querySelectorAll("[data-q]").forEach((b) => { b.onclick = () => attempt(async () => { const x = s.solves.find((y) => y.seq === +b.dataset.q); await store.setDeleted(s, x.seq, !x.del); await reload(); detail(id); }); });
+  }
+
+  // ---------- cập nhật từ thiết bị ----------
+  function importFlow() {
+    const ways = [[L.BleLink, "Bluetooth", "Bấm nút Đồng bộ trên Haitay trước, rồi chọn máy trong danh sách hiện ra."], [L.UsbLink, "Cáp USB", "Cắm cáp vào máy tính rồi chọn cổng của bo ESP32."]];
+    if (store.demo) ways.push([L.DemoLink, "Thiết bị giả", "Thử màn này khi chưa có phần cứng: ba session dựng sẵn."]);
+    const d = open(`<div class="row"><h2 class="grow">Cập nhật từ thiết bị</h2><button data-x>Đóng</button></div>
+      ${ways.map(([K, n, t], i) => `<div class="row"><div class="grow"><b>${n}</b><div class="muted small">${K.supported ? t : "Trình duyệt này không hỗ trợ. Mở trang bằng Chrome hoặc Edge trên máy tính, hoặc Chrome trên Android (chỉ Bluetooth)."}</div></div><button class="${K.supported ? "primary" : ""}" data-w="${i}" ${K.supported ? "" : "disabled"}>Kết nối</button></div>`).join("")}<p id="st" class="muted" role="status"></p>`);
+    $("[data-x]", d).onclick = closeDlg;
+    d.querySelectorAll("[data-w]").forEach((b) => { b.onclick = async () => {
+      const st = $("#st"), link = new ways[+b.dataset.w][0](); d.querySelectorAll("[data-w]").forEach((x) => { x.disabled = true; }); st.className = "muted"; st.textContent = "Đang kết nối…";
+      try { await link.connect(); const got = await link.pull((n) => { st.textContent = `Đang nhận: ${n} bản ghi`; }); choose(link, got); }
+      catch (e) { await link.close(); st.className = "err"; st.textContent = e.name === "NotFoundError" ? "Chưa chọn thiết bị nào." : e.message; d.querySelectorAll("[data-w]").forEach((x) => { x.disabled = false; }); }
+    }; });
+  }
+
+  // Đoán chủ đề theo tốc độ: chỉ gợi ý khi gần hẳn với một chủ đề (lệch dưới 25 %)
+  function guess(m) {
+    let best = null;
+    data.topics.forEach((t) => { const a = S.summary(inTopic(t.id)), f = a.form; if (f) { const g = Math.abs(Math.log(m / f)); if (g < 0.25 && (!best || g < best.g)) best = { id: t.id, g }; } });
+    return best ? best.id : NONE;
+  }
+  const local = (ts) => { const d = new Date(ts * 1000); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+
+  function choose(link, got) {
+    const list = got.sessions.filter((s) => s.solves.length);
+    if (!list.length) { link.close(); const d = open(`<h2>Không có gì mới</h2><p>Mọi lượt trên ${esc(got.info.deviceId)} đều đã được cập nhật trước đó.</p><div class="row end"><button class="primary" data-x>Xong</button></div>`); $("[data-x]", d).onclick = closeDlg; return; }
+    list.forEach((s) => { s.r = S.sessionStats(s); s.pick = s.r.mean ? guess(s.r.mean) : NONE; });
+    const d = open(`<div><h2>${list.length} session trên ${esc(got.info.deviceId)}</h2><p class="muted">Chọn chủ đề cho từng session. Chưa nhớ ra thì cứ để Chưa phân loại, sau này chuyển cũng được.</p></div>
+      <div>${list.map((s, i) => `<div class="imp"><div><b>${s.estimated ? `<input type="datetime-local" data-t="${i}" value="${local(s.startedAt)}" aria-label="Giờ bắt đầu">` : when(s.startedAt)}</b><div class="muted small">${s.r.count} lượt, trung bình ${fmt(s.r.mean, 1)}, nhanh nhất ${fmt(s.r.best)}${s.pick !== NONE ? ". Chủ đề gợi ý theo tốc độ" : ""}${s.estimated ? ". Máy bị mất giờ, hãy sửa lại cho đúng" : ""}</div></div><select data-i="${i}" aria-label="Chủ đề">${options(s.pick, `<option value="drop">Vứt, không lưu</option>`)}</select></div>`).join("")}</div>
+      <p class="small" id="warn"></p><div class="row end"><button id="keep">Để nguyên trên máy</button><button class="primary" id="go">Cập nhật tất cả</button></div>`);
+    const warn = () => { const n = list.filter((s) => s.pick === "drop").length; $("#warn").textContent = n ? `${n} session sẽ bị xóa khỏi máy mà không lưu lại ở đâu.` : "Lưu xong lên cloud thì dữ liệu này mới được xóa khỏi máy."; $("#warn").className = n ? "small err" : "small muted"; };
+    warn();
+    d.querySelectorAll("select").forEach((x) => { x.onchange = () => { list[+x.dataset.i].pick = x.value; warn(); }; });
+    $("#keep").onclick = () => { link.close(); closeDlg(); toast("Chưa cập nhật gì. Dữ liệu vẫn nguyên trên máy."); };
+    $("#go").onclick = async () => {
+      const go = $("#go"), keep = $("#keep"); go.disabled = keep.disabled = true; go.textContent = "Đang lưu lên cloud…";
+      d.querySelectorAll("[data-t]").forEach((x) => { const s = list[+x.dataset.t], t = Math.floor(new Date(x.value).getTime() / 1000); if (t && Math.abs(t - s.startedAt) >= 60) { const k = t - s.startedAt; s.solves.forEach((y) => { y.ts += k; }); s.startedAt = t; s.estimated = false; } });
+      const save = list.filter((s) => s.pick !== "drop").map((s) => ({ ...s, topicId: s.pick === NONE ? null : s.pick }));
+      let added;
+      try { added = save.length ? await store.importAll(save) : 0; }
+      catch (e) { $("#warn").textContent = `${e.message} Chưa lưu được nên máy vẫn giữ nguyên dữ liệu.`; $("#warn").className = "small err"; go.disabled = keep.disabled = false; go.textContent = "Thử lại"; return; }
+      let msg = `Đã cập nhật ${added} lượt từ ${save.length} session.`;
+      try { await link.ack(got.last); } catch (e) { msg += " Máy chưa nhận được xác nhận, lần sau nó sẽ gửi lại và không bị trùng."; }
+      link.close(); closeDlg(); const f = save.find((s) => s.topicId); if (f) view = f.topicId; toast(msg); await reload();
+    };
+  }
+
+  root.App = { when };
+  (async () => {
+    if (cloud) await new Promise((ok, no) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"; s.onload = ok; s.onerror = no; document.head.append(s); }).catch(() => { document.body.textContent = "Không tải được thư viện Supabase. Kiểm tra mạng rồi tải lại trang."; throw new Error("supabase"); });
+    store = cloud ? new root.Store.CloudStore(cfg) : new root.Store.DemoStore();
+    me = await store.user();
+    me ? await reload().catch(() => login()) : login();
+  })();
+})(window);
+</script>
+</body>
+</html>
