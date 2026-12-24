@@ -412,23 +412,23 @@ void drawScreen() {
     snprintf(t, sizeof t, "%02d/%02d %02d:%02d", d.tm_mday, d.tm_mon + 1, d.tm_hour, d.tm_min);
   } else strlcpy(t, "Chua co gio", sizeof t);
   draw(fTop, t, GREY);
-  snprintf(t, sizeof t, "Luot %lu", (unsigned long)stats.count());
-  draw(fSub, t, GREY);
+  // Kết quả vừa xoay nằm yên trên màn hình cho tới khi sẵn sàng lượt mới: lúc đó số lượt mới tăng và số về 0.00
+  bool ready = core.state == READY, arming = core.state == ARMING;
+  snprintf(t, sizeof t, "Luot %lu", (unsigned long)stats.count() + (ready ? 1 : 0));
+  draw(fSub, t, ready ? ILI9341_GREEN : GREY);
 
   bool full = solveLog.full();
-  if (core.state == ARMING) drawBig("HOLD", ILI9341_YELLOW);
-  else if (core.state == READY) drawBig("GO!", ILI9341_GREEN);
-  else {
-    fmtMs(v, sizeof v, lastMs == NO_TIME ? 0 : lastMs);
-    drawBig(v, saveFailed || lastDropped ? ILI9341_RED : core.state == STOPPED ? ILI9341_CYAN : WHITE);
-  }
+  fmtMs(v, sizeof v, ready || lastMs == NO_TIME ? 0 : lastMs);
+  drawBig(v, ready ? ILI9341_GREEN : arming ? ILI9341_YELLOW : saveFailed || lastDropped ? ILI9341_RED : core.state == STOPPED ? ILI9341_CYAN : WHITE);
   const struct { const char *name; uint32_t ms; } rows[4] = {{"Ao5  ", stats.average(5)}, {"Ao12 ", stats.average(12)}, {"Ao100", stats.average(100)}, {"Best ", stats.best()}};
   for (int i = 0; i < 4; i++) {
     fmtMs(v, sizeof v, rows[i].ms);
     snprintf(t, sizeof t, "%s  %s", rows[i].name, v);
     draw(fRow[i], t, WHITE);
   }
-  if (full) draw(fRow[4], "CAN DONG BO", ILI9341_RED);
+  if (ready) draw(fRow[4], "San sang, nhac tay", ILI9341_GREEN);
+  else if (arming) draw(fRow[4], "Giu yen hai tay...", ILI9341_YELLOW);
+  else if (full) draw(fRow[4], "CAN DONG BO", ILI9341_RED);
   else if (saveFailed) draw(fRow[4], "LUU LOI", ILI9341_RED);
   else if ((int32_t)(messageUntil - millis()) > 0) draw(fRow[4], message, ILI9341_CYAN);
   else if (lastDropped) draw(fRow[4], "Da bo luot nay", ILI9341_RED);
