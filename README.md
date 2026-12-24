@@ -15,9 +15,11 @@ Dùng Chrome hoặc Edge: Safari và Firefox không kết nối được thiết
 ### Bật cloud
 1. Tạo dự án ở supabase.com.
 2. SQL Editor: dán cả `cloud/schema.sql`, bấm Run.
-3. Authentication > Sign In / Providers > Email: tắt "Confirm email".
-4. Project Settings > API: chép Project URL và khóa anon (public) vào `web/config.js`. Đừng dùng khóa service_role.
+3. Authentication > Sign In / Providers, khung User Signups: tắt "Confirm email".
+4. Project Settings > API: chép Project URL và khóa publishable vào `web/config.js`. Đừng dùng khóa secret / service_role.
 5. Đưa thư mục `web/` lên GitHub Pages để có địa chỉ https. Bluetooth trên web chỉ chạy với https.
+
+Muốn có tài khoản trình diễn: tạo tài khoản `demo` trên web, rồi chạy `cloud/du-lieu-mau.sql` trong SQL Editor (45 ngày dữ liệu giả lập).
 
 Dự án Supabase miễn phí tự tạm dừng sau một tuần không dùng. Trước hôm bảo vệ nhớ mở lên kiểm tra.
 
