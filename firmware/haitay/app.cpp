@@ -98,8 +98,8 @@ uint32_t stamp(uint8_t &flags) {
 
 // ---------------------------------------------------------------- lấy mẫu pad
 // Không dùng touchRead() của Arduino: trên ESP32 thường nó quét khoảng 30 ms một lần rồi lọc thêm 10 ms,
-// quá chậm để bấm giờ. Ở đây phần cứng tự quét hai pad liên tục, mỗi vòng khoảng 2 ms, còn mình đọc
-// thẳng thanh ghi kết quả nên không phải chờ.
+// quá chậm để bấm giờ. Ở đây cứ mỗi 1 ms: đọc kết quả lần đo vừa xong của cả hai pad, rồi ra lệnh đo lần kế.
+// Một lần đo mất khoảng 0,8 ms nên luôn kịp xong trước nhịp sau.
 #if !CONFIG_IDF_TARGET_ESP32
 #error "Ban nay viet cho ESP32 thuong (WROOM-32). Trong Arduino IDE chon bo: DOIT ESP32 DEVKIT V1"
 #endif
@@ -111,12 +111,13 @@ void padInit() {
   chR = (touch_pad_t)digitalPinToTouchChannel(PIN_PAD_R);
   touch_pad_init();
   touch_pad_set_voltage(TOUCH_HVOLT_2V7, TOUCH_LVOLT_0V5, TOUCH_HVOLT_ATTEN_1V);
-  touch_pad_set_measurement_clock_cycles(0x1C00);  // 7168 nhịp 8 MHz: khoảng 0,9 ms mỗi pad
-  touch_pad_set_measurement_interval(0x10);        // nghỉ khoảng 0,1 ms giữa hai vòng
-  // Phải bật chế độ tự đo TRƯỚC khi khai báo pad: khai báo lúc còn ở chế độ thủ công thì driver gỡ pad khỏi vòng đo
-  touch_pad_set_fsm_mode(TOUCH_FSM_MODE_TIMER);
+  touch_pad_set_measurement_clock_cycles(0x1800);  // 6144 nhịp 8 MHz: khoảng 0,75 ms, hai pad đo cùng lúc
   touch_pad_config(chL, 0);
   touch_pad_config(chR, 0);
+  // Driver để sẵn chế độ đo theo lệnh, và gỡ pad khỏi danh sách đo sau khi khai báo, nên phải thêm lại
+  uint16_t both = (1 << chL) | (1 << chR);
+  touch_pad_set_group_mask(both, both, both);
+  touch_ll_start_sw_meas();
 }
 
 struct Sample { int64_t us; bool l, r; };
@@ -129,8 +130,12 @@ void sampleCb(void *) {
   int64_t us = esp_timer_get_time();
   if (recalL) { padL.reset(); recalL = false; }
   if (recalR) { padR.reset(); recalR = false; }
-  uint32_t vl = touch_ll_read_raw_data(chL), vr = touch_ll_read_raw_data(chR);
-  // Số 0 là lúc phần cứng chưa đo xong vòng nào: giữ trạng thái cũ
+  static MeasurePacer pacer;
+  uint32_t vl = 0, vr = 0;
+  MeasurePacer::Step step = pacer.tick(us, touch_ll_meas_is_done());
+  if (step == MeasurePacer::READ_AND_START) { vl = touch_ll_read_raw_data(chL); vr = touch_ll_read_raw_data(chR); }
+  if (step != MeasurePacer::WAIT) touch_ll_start_sw_meas();
+  // Số 0 là nhịp này chưa có kết quả mới: giữ trạng thái cũ
   bool l = vl ? padL.update(vl, padThreshold) : padL.on, r = vr ? padR.update(vr, padThreshold) : padR.on;
   uint32_t h = qHead, t = __atomic_load_n(&qTail, __ATOMIC_ACQUIRE);
   if (h - t >= QSIZE) { qDrops = qDrops + 1; return; }

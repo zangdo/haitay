@@ -40,6 +40,24 @@ class PadFilter {
   int64_t fine_ = 0;
 };
 
+// Nhịp đo pad. Thanh ghi cảm ứng là bộ đếm đang chạy: đọc giữa chừng thì ra số dở dang, nhìn như có tay chạm.
+// Vì vậy mỗi nhịp 1 ms chỉ đọc khi lần đo trước đã xong, đọc rồi mới cho đo lần kế.
+class MeasurePacer {
+ public:
+  enum Step : uint8_t { WAIT, READ_AND_START, RESTART };
+  Step tick(int64_t us, bool done) {
+    int64_t age = us - started_;
+    if (age < MIN_US) return WAIT;  // nhịp bù tới sát nhau: cờ "đo xong" có thể còn là của lần trước
+    if (done) { started_ = us; return READ_AND_START; }
+    if (age > STUCK_US) { started_ = us; return RESTART; }
+    return WAIT;
+  }
+
+ private:
+  static const int64_t MIN_US = 500, STUCK_US = 20000;
+  int64_t started_ = 0;
+};
+
 enum State : uint8_t { IDLE, ARMING, READY, RUNNING, STOPPED };
 
 class TimingCore {

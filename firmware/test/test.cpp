@@ -135,6 +135,35 @@ void testRtc() {
   }
 }
 
+// Phần cứng cảm ứng giả: bộ đếm tăng dần trong lúc đo, cờ xong chỉ bật khi đo hết, và tắt chậm 10 us sau khi ra lệnh đo lại.
+struct FakeTouch {
+  int full = 250; int64_t dur, begin = 0; bool autoRun; int64_t gap = 107;
+  FakeTouch(int64_t d, bool a) : dur(d), autoRun(a) {}
+  int64_t age(int64_t us) const { return autoRun ? (us - begin) % (dur + gap) : us - begin; }
+  bool done(int64_t us) const { int64_t a = age(us); return a >= dur || (!autoRun && a < 10); }
+  int raw(int64_t us) const { int64_t a = age(us); return a >= dur ? full : (int)(full * a / dur); }
+};
+void testPacer() {
+  // Cách cũ: chip tự đo, đọc lúc nào cũng được. Phải thấy đúng cái lỗi nhấp nháy trong video.
+  FakeTouch old(890, true); PadFilter a(true); int flips = 0; bool was = false;
+  for (int64_t t = 0; t < 5000000; t += 1000) { int v = old.raw(t + 900); if (!v) continue; bool o = a.update(v, 60); flips += o != was; was = o; }
+  ok("đọc giữa chừng thì chạm ảo (tái hiện lỗi)", flips > 5);
+  for (int dur : {650, 750, 880, 1200}) {
+    FakeTouch h(dur, false); MeasurePacer p; PadFilter f(true); std::mt19937 g(dur); int64_t late = 0; int part = 0, fake = 0, reads = 0, gapMax = 0; int64_t last = 1000, touchAt = 0; bool on = false;
+    for (int64_t k = 1; k <= 60000; k++) {
+      late = g() % 200 == 0 ? g() % 4000 : g() % 40;                       // thỉnh thoảng nhịp tới trễ rồi dồn lại
+      int64_t t = std::max(k * 1000 + late, last + 15); last = t;
+      if (k == 50000) { h.full = 150; }                                     // đặt tay
+      auto s = p.tick(t, h.done(t));
+      if (s == MeasurePacer::READ_AND_START) { int v = h.raw(t); reads++; if (v != 250 && v != 150) part++; on = f.update(v, 60); if (on && k < 50000) fake++; if (on && !touchAt) touchAt = k; }
+      if (s != MeasurePacer::WAIT) h.begin = t;
+    }
+    char n[120]; snprintf(n, sizeof n, "đo %d us: %d lần đọc, 0 số dở, 0 chạm ảo, nhận tay sau %d ms", dur, reads, (int)(touchAt - 50000)); (void)gapMax;
+    ok(n, !part && !fake && reads > (dur < 950 ? 55000 : 28000) && touchAt >= 50000 && touchAt - 50000 <= 6);
+  }
+  MeasurePacer p; p.tick(1000, true); ok("phần cứng đứng thì ra lệnh đo lại", p.tick(15000, false) == MeasurePacer::WAIT && p.tick(22001, false) == MeasurePacer::RESTART);
+}
+
 int main(int argc, char **argv) {
   if (argc > 1) {  // in một nhật ký ra dạng USB để bộ kiểm thử web đọc
     RamFlash f(4 * 4096); FlashLog l; l.begin(&f, f.m.size(), 0);
@@ -145,7 +174,7 @@ int main(int argc, char **argv) {
     printf("END %u %u\n", m.head, n);
     return 0;
   }
-  testFlash(); testTiming(); testStats(); testRtc();
+  testFlash(); testTiming(); testPacer(); testStats(); testRtc();
   puts(failed ? "CÓ LỖI" : "TẤT CẢ ĐẠT");
   return failed;
 }
