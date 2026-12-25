@@ -63,6 +63,12 @@
 (() => {
   const btn = document.getElementById("ble"), out = document.getElementById("out"), { BleLink } = window.Link;
   const show = (cls, lines) => { out.className = cls; out.replaceChildren(...lines.map((t) => Object.assign(document.createElement("p"), { textContent: t }))); };
+  const clock = ({ rtc, time }) => {
+    if (!rtc || rtc === "khong") return "Đồng hồ: không thấy module RTC. Chưa cắm thì kệ nó, cắm rồi thì xem lại dây.";
+    if (!time) return `Đồng hồ: thấy ${rtc}, chưa có giờ. Trang vừa đặt giờ cho nó. Rút điện, cắm lại rồi kết nối lần nữa để xem nó có nhớ không.`;
+    const off = Math.abs(Math.round(Date.now() / 1000 - time));
+    return `Đồng hồ: ${rtc}, đang có giờ ${new Date(time * 1000).toLocaleString("vi-VN")}, lệch ${off} giây so với máy tính.`;
+  };
   if (!BleLink.supported) { btn.disabled = true; show("err", ["Trình duyệt này không có Bluetooth. Mở bằng Chrome hoặc Edge trên máy tính, hoặc Chrome trên Android."]); return; }
   btn.onclick = async () => {
     const link = new BleLink(); btn.disabled = true; show("muted", ["Đang kết nối…"]);
@@ -70,6 +76,7 @@
       await link.connect();
       const got = await link.pull(), solves = got.sessions.flatMap((s) => s.solves);
       show("", [`Đã kết nối ${got.info.deviceId}, firmware ${got.info.fw}, bật máy lần thứ ${got.info.bootId}.`,
+        clock(got.info),
         solves.length ? `Nhận được ${solves.length} lượt: ${solves.slice(-12).map((x) => (x.ms / 1000).toFixed(2) + (x.del ? " (đã bỏ)" : "")).join(", ")} giây.` : "Máy chưa có lượt nào, nhưng đường truyền hai chiều đã chạy."]);
     } catch (e) {
       show("err", [e.name === "NotFoundError" ? "Chưa chọn máy nào. Nếu danh sách trống: đèn xanh trên bo có đang nháy không, Bluetooth của máy tính đã bật chưa?" : "Không kết nối được: " + e.message]);

@@ -1,5 +1,7 @@
 // Kiểm thử phần logic của firmware ngay trên máy tính, không cần bo:
 //   g++ -std=c++17 -O2 -o test test.cpp && ./test
+#include "../haitay/rtc.h"
+#include <time.h>
 #include <cstdio>
 #include <map>
 #include <random>
@@ -112,6 +114,27 @@ void testStats() {
   s.setDeleted(4, false); ok("lấy lại lượt đã bỏ", s.average(5) == 9830);
 }
 
+struct FakeRtc {  // mô phỏng thanh ghi của hai loại chip
+  uint8_t r[64] = {}; bool is3231, dead = false;
+  explicit FakeRtc(bool k) : is3231(k) { if (k) { r[0x0F] = 0x88; r[0x12] = 0x40; } else r[0] = 0x80; }
+  bool read(uint8_t a, uint8_t *b, uint8_t n) { if (dead) return false; for (int i = 0; i < n; i++) b[i] = r[a + i]; return true; }
+  bool write(uint8_t a, const uint8_t *b, uint8_t n) { if (dead) return false; for (int i = 0; i < n; i++) if (!(is3231 && a + i >= 0x11)) r[a + i] = b[i]; return true; }
+};
+void testRtc() {
+  for (int k = 0; k < 2; k++) {
+    FakeRtc f(k); RtcChip<FakeRtc> c(f); uint32_t t = 0; uint8_t ram = f.r[0x12];
+    ok(k ? "nhận ra DS3231" : "nhận ra DS1307", c.begin() && c.kind == (k ? RTC_KIND_DS3231 : RTC_KIND_DS1307) && f.r[0x12] == ram);
+    ok("chip chưa đặt giờ thì không tin giờ của nó", !c.get(t));
+    bool same = true; for (uint32_t u = 1767225600u; u < 4070908800u; u += 86400u * 3 + 4567) same &= c.set(u) && c.get(t) && t == u;
+    ok("đặt và đọc lại đúng, từ 2026 đến 2098", same);
+    time_t u = 1798156800; tm g; gmtime_r(&u, &g); c.set(u); ok("đúng ngày giờ trong thanh ghi", f.r[4] == ((g.tm_mday / 10) << 4 | g.tm_mday % 10) && f.r[5] == ((g.tm_mon + 1) / 10 << 4 | (g.tm_mon + 1) % 10));
+    if (k) f.r[0x0F] |= 0x80; else f.r[0] |= 0x80;
+    ok("mất giờ vì hết pin thì biết", !c.get(t));
+    c.set(u); f.r[1] = 0xFF; ok("số vô lý thì bỏ", !c.get(t));
+    f.dead = true; ok("rút dây thì không treo", !c.set(u) && !c.begin());
+  }
+}
+
 int main(int argc, char **argv) {
   if (argc > 1) {  // in một nhật ký ra dạng USB để bộ kiểm thử web đọc
     RamFlash f(4 * 4096); FlashLog l; l.begin(&f, f.m.size(), 0);
@@ -122,7 +145,7 @@ int main(int argc, char **argv) {
     printf("END %u %u\n", m.head, n);
     return 0;
   }
-  testFlash(); testTiming(); testStats();
+  testFlash(); testTiming(); testStats(); testRtc();
   puts(failed ? "CÓ LỖI" : "TẤT CẢ ĐẠT");
   return failed;
 }

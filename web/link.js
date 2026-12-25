@@ -122,7 +122,7 @@
     async close() { try { await this.reader.cancel(); await this.port.close(); } catch (e) {} }
   }
 
-  function parseInfo(json) { const j = JSON.parse(json); return { deviceId: j.id, fw: j.fw, bootId: j.boot, uptime: j.up, unsynced: j.n }; }
+  function parseInfo(json) { const j = JSON.parse(json); return { deviceId: j.id, fw: j.fw, bootId: j.boot, uptime: j.up, unsynced: j.n, rtc: j.rtc, time: j.t }; }
   async function pull(link, onprogress) {
     const now = Math.floor(Date.now() / 1000), info = await link.info();
     await link.cmd(CMD.SET_TIME, now);

@@ -15,7 +15,6 @@
 #include <Adafruit_ILI9341.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
-#include <RTClib.h>
 #include <SPI.h>
 #include <Wire.h>
 #include <driver/touch_pad.h>
@@ -28,6 +27,7 @@
 
 #include "config.h"
 #include "flashlog.h"
+#include "rtc.h"
 #include "stats.h"
 #include "timing.h"
 
@@ -60,8 +60,23 @@ void say(const char *text, uint32_t ms = 2500) {
 }
 
 // ---------------------------------------------------------------- giờ
-RTC_DS3231 rtc;
-bool rtcOk = false, timeSet = false;
+struct WireBus {  // đọc ghi thanh ghi của chip đồng hồ qua I2C 100 kHz
+  bool read(uint8_t reg, uint8_t *b, uint8_t n) {
+    Wire.beginTransmission(0x68);
+    Wire.write(reg);
+    if (Wire.endTransmission() || Wire.requestFrom((uint8_t)0x68, n) != n) return false;
+    for (uint8_t i = 0; i < n; i++) b[i] = Wire.read();
+    return true;
+  }
+  bool write(uint8_t reg, const uint8_t *b, uint8_t n) {
+    Wire.beginTransmission(0x68);
+    Wire.write(reg);
+    Wire.write(b, n);
+    return Wire.endTransmission() == 0;
+  }
+} wireBus;
+RtcChip<WireBus> rtc(wireBus);
+bool timeSet = false;
 
 uint32_t uptimeS() { return (uint32_t)(esp_timer_get_time() / 1000000); }
 uint32_t nowUnix() { return timeSet ? (uint32_t)time(nullptr) : 0; }
@@ -70,7 +85,8 @@ void setClock(uint32_t unixUtc, bool alsoRtc) {
   timeval tv = {(time_t)unixUtc, 0};
   settimeofday(&tv, nullptr);
   timeSet = true;
-  if (alsoRtc && rtcOk) rtc.adjust(DateTime(unixUtc));
+  if (alsoRtc && (rtc.kind != RTC_NONE || rtc.begin()))
+    Serial.printf("# %s %s\n", rtc.name(), rtc.set(unixUtc) ? "da dat gio" : "KHONG dat duoc gio, xem lai day va pin");
 }
 
 // Giờ đóng dấu cho bản ghi. Chưa biết giờ thì ghi "lần bật thứ mấy, giây thứ mấy" để web quy đổi sau.
@@ -191,8 +207,8 @@ bool bleReady = false;
 void stopSync();
 
 String infoJson() {
-  char b[128];
-  snprintf(b, sizeof b, "{\"id\":\"%s\",\"fw\":\"%s\",\"boot\":%u,\"up\":%lu,\"n\":%lu}", deviceId.c_str(), FW_VERSION, bootId & 0xFFF, (unsigned long)uptimeS(), (unsigned long)unsentSolves);
+  char b[176];
+  snprintf(b, sizeof b, "{\"id\":\"%s\",\"fw\":\"%s\",\"boot\":%u,\"up\":%lu,\"n\":%lu,\"rtc\":\"%s\",\"t\":%lu}", deviceId.c_str(), FW_VERSION, bootId & 0xFFF, (unsigned long)uptimeS(), (unsigned long)unsentSolves, rtc.name(), (unsigned long)nowUnix());
   return b;
 }
 
@@ -478,11 +494,8 @@ void setup() {
   padThreshold = prefs.getUShort("thr", PAD_ON_PERMILLE);
 
   Wire.begin(PIN_SDA, PIN_SCL);
-  Wire.beginTransmission(0x68);
-  if (Wire.endTransmission() == 0 && rtc.begin()) {  // không cắm DS3231 thì bỏ qua, máy vẫn chạy
-    rtcOk = true;
-    if (!rtc.lostPower()) setClock(rtc.now().unixtime(), false);
-  }
+  uint32_t rtcNow;
+  if (rtc.begin() && rtc.get(rtcNow)) setClock(rtcNow, false);  // không cắm đồng hồ thì bỏ qua, máy vẫn chạy
 
   flashDev.p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, (esp_partition_subtype_t)0x99, "solvelog");
   if (!flashDev.p) {
@@ -503,7 +516,7 @@ void setup() {
   esp_timer_handle_t h;
   esp_timer_create(&a, &h);
   esp_timer_start_periodic(h, 1000);
-  Serial.printf("# haitay %s id=%s seq=%lu ack=%lu chua_gui=%lu rtc=%s\n", FW_VERSION, deviceId.c_str(), (unsigned long)solveLog.head, (unsigned long)solveLog.lastAck, (unsigned long)unsentSolves, rtcOk ? "co" : "khong");
+  Serial.printf("# haitay %s id=%s seq=%lu ack=%lu chua_gui=%lu rtc=%s gio=%s\n", FW_VERSION, deviceId.c_str(), (unsigned long)solveLog.head, (unsigned long)solveLog.lastAck, (unsigned long)unsentSolves, rtc.name(), timeSet ? "co" : "chua");
 }
 
 void loop() {

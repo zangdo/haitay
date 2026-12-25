@@ -47,11 +47,11 @@ Sửa firmware xong thì biên dịch lại và thay các file trong `web/fw/`.
 | Nút Bỏ lượt | D25 và GND |
 | Nút Session | D26 và GND |
 | Nút Đồng bộ | D13 và GND |
-| DS3231 (khi có) | VCC 3V3, GND, SDA D21, SCL D22 |
+| Đồng hồ DS1307 (Tiny RTC) hoặc DS3231 | VCC **3V3** (đừng cắm VIN), GND, SDA D21, SCL D22 |
 
 ## 3. Nạp firmware
 1. Arduino IDE > Boards Manager: "esp32 by Espressif Systems", bản **3.0.7**.
-2. Library Manager: Adafruit ILI9341, Adafruit GFX Library, RTClib, NimBLE-Arduino (2.x).
+2. Library Manager: Adafruit ILI9341, Adafruit GFX Library, NimBLE-Arduino (2.x).
 3. Mở `firmware/haitay/haitay.ino`, chọn bo **DOIT ESP32 DEVKIT V1**, chọn cổng COM, Upload.
    Nếu máy không thấy cổng: cài driver CH340.
    Nếu kẹt ở "Connecting...": giữ nút BOOT trên bo tới khi nó bắt đầu ghi.
