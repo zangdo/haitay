@@ -59,10 +59,11 @@
   const $ = (id) => document.getElementById(id), { UsbLink } = window.Link, fmt = (ms) => (ms / 1000).toFixed(2);
   const p = (t, cls) => Object.assign(document.createElement("p"), { textContent: t, className: cls || "" });
   const mir = new Mirror();
-  let link = null, take = null, lastAt = 0, askedAt = 0, latest = null, busy = false;
+  let link = null, take = null, lastAt = 0, askedAt = 0, latest = null, busy = false, heard = "", since = 0;
 
   class Tap extends UsbLink {
     line(l) {
+      if (l) heard = l;
       const x = parseRaw(l);
       if (x) {
         latest = x; lastAt = performance.now();
@@ -90,7 +91,9 @@
       $("msg").textContent = `Đang đọc pad. Ngưỡng chạm: ${latest.thr}‰.`;
       $("lcd").dataset.s = mir.s; $("st").textContent = words[mir.s];
       $("time").textContent = fmt(mir.s === "run" ? now - mir.t : mir.ms);
-    } else $("msg").textContent = "Đang chờ máy trả lời…";
+    } else $("msg").textContent = now - since < 6000 ? "Đang chờ máy trả lời…"
+      : heard ? `Máy có gửi chữ nhưng chưa có số đo pad. Bấm nút EN trên bo. Dòng cuối nhận được: “${heard.slice(0, 120)}”`
+      : "Cổng đã mở nhưng máy im lặng. Bấm nút EN trên bo; vẫn im thì chọn nhầm cổng, hoặc cần nạp lại firmware.";
     $("run").disabled = !live || busy;
     requestAnimationFrame(paint);
   }
@@ -98,11 +101,12 @@
   $("go").onclick = async () => {
     if (link) { const l = link; link = null; try { await l.send("RAW"); } catch (e) {} await l.close(); location.reload(); return; }
     const l = new Tap(); $("go").disabled = true; $("msg").textContent = "Đang mở cổng…";
-    try { await l.connect(); link = l; askedAt = 0; $("go").textContent = "Ngắt kết nối"; paint(); }
-    catch (e) { $("msg").textContent = e.name === "NotFoundError" ? "Chưa chọn cổng nào." : "Không mở được cổng: " + e.message + ". Tắt trang nạp hoặc chương trình khác đang dùng cổng này."; }
+    try { await l.connect(); link = l; askedAt = 0; since = performance.now(); $("go").textContent = "Ngắt kết nối"; paint(); }
+    catch (e) { $("msg").textContent = e.name === "NotFoundError" ? "Chưa chọn cổng nào. Danh sách trống thì kiểm tra cáp USB, và mở trang này bằng Chrome." : "Không mở được cổng: " + e.message + ". Tắt trang nạp hoặc chương trình khác đang dùng cổng này."; }
     finally { $("go").disabled = false; }
   };
-  if (!UsbLink.supported) { $("go").disabled = true; $("msg").textContent = "Trình duyệt này không đọc được USB. Mở bằng Chrome hoặc Edge trên máy tính."; }
+  if (/Claude\/|Electron\//.test(navigator.userAgent)) { $("go").disabled = true; $("msg").textContent = "Trang đang mở trong ứng dụng, ở đây không chọn được cổng USB. Chép địa chỉ này rồi mở bằng Chrome hoặc Edge: " + location.origin + location.pathname; }
+  else if (!UsbLink.supported) { $("go").disabled = true; $("msg").textContent = "Trình duyệt này không đọc được USB. Mở bằng Chrome hoặc Edge trên máy tính."; }
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function measure(text, first) {  // 2 giây để đổi tay, 2,5 giây lấy số

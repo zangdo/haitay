@@ -91,6 +91,8 @@
     async connect() {
       this.port = await navigator.serial.requestPort();
       await this.port.open({ baudRate: 115200 });
+      // Hai chân DTR/RTS nối tới BOOT và EN của bo: nhả cả hai, nếu không bo tưởng nút BOOT đang bị giữ
+      try { await this.port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch (e) {}
       this.waiters = [];
       this.loop();
       await new Promise((r) => setTimeout(r, 1500));      // mở cổng làm bo khởi động lại, đợi nó dậy
