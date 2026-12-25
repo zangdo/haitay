@@ -1,6 +1,6 @@
 {
   "name": "Haitay",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "new_install_prompt_erase": true,
   "builds": [{ "chipFamily": "ESP32", "parts": [
     { "path": "bootloader.bin", "offset": 4096 },

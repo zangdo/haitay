@@ -48,7 +48,7 @@
       if (this.s === "idle" || this.s === "done") { if (both && !this.needRelease) { this.s = "arming"; this.t = now; } }
       else if (this.s === "arming") { if (!both) this.s = "idle"; else if (now - this.t >= 1500) { this.s = "ready"; this.ms = 0; } }
       else if (this.s === "ready") { if (!both) { this.s = "run"; this.t = now; } }
-      else if (this.s === "run" && both) this.stop(now - this.t);
+      else if (this.s === "run" && both) { if (now - this.t < 200) this.s = "ready"; else this.stop(now - this.t); }
     }
     stop(ms) { this.ms = ms; this.s = "done"; this.needRelease = true; }
   }

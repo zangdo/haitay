@@ -63,7 +63,7 @@
     if (!rtc || rtc === "khong") return "Đồng hồ: không thấy module RTC. Chưa cắm thì kệ nó, cắm rồi thì xem lại dây.";
     if (!time) return `Đồng hồ: thấy ${rtc}, chưa có giờ. Trang vừa đặt giờ cho nó. Rút điện, cắm lại rồi kết nối lần nữa để xem nó có nhớ không.`;
     const off = Math.abs(Math.round(Date.now() / 1000 - time));
-    return `Đồng hồ: ${rtc}, đang có giờ ${new Date(time * 1000).toLocaleString("vi-VN")}, lệch ${off} giây so với máy tính.`;
+    return `Đồng hồ: ${rtc}, đang có giờ ${new Date(time * 1000).toLocaleString("vi-VN")}, lệch ${off} giây so với máy tính.` + (off > 20 ? " Trang vừa chỉnh lại cho đúng. Nếu độ lệch xấp xỉ thời gian vừa rút điện thì đồng hồ đứng lúc mất điện: xem lại pin cúc áo." : "");
   };
   if (!BleLink.supported) { btn.disabled = true; show("err", ["Trình duyệt này không có Bluetooth. Mở bằng Chrome hoặc Edge trên máy tính, hoặc Chrome trên Android."]); return; }
   btn.onclick = async () => {

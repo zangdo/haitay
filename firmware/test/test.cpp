@@ -104,6 +104,10 @@ void testTiming() {
   ok("giữ chưa đủ 1,5 giây thì không chạy", !armed && c.state == IDLE);
   TimingCore z(1500, 5); int64_t u = 0; auto feed = [&](bool a, bool b, int n) { bool d = false; for (int i = 0; i < n; i++) d |= z.feed(a, b, (u += 1000), true); return d; };
   feed(1, 1, 1600); feed(0, 0, 3600000); ok("một lượt dài 60 phút vẫn đúng", feed(1, 1, 50) && z.solveMs == 3600000);
+  feed(0, 0, 50); feed(1, 1, 1600); bool ghost = false;
+  for (int i = 0; i < 5; i++) { ghost |= feed(1, 0, 6 + i * 12); ghost |= feed(1, 1, 8 + i * 5); }
+  ok("tay nảy lúc nhấc không sinh lượt 0,01 giây", !ghost && z.state == READY);
+  feed(0, 0, 9000); ok("sau khi nảy vẫn đo đúng lượt thật", feed(1, 1, 50) && z.solveMs == 9000);
   feed(1, 1, 5000); ok("chưa nhấc tay thì không tự vào lượt mới", z.state == STOPPED);
 }
 

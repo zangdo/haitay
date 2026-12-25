@@ -62,6 +62,7 @@ enum State : uint8_t { IDLE, ARMING, READY, RUNNING, STOPPED };
 
 class TimingCore {
  public:
+  static const int64_t FALSE_START_US = 200000;  // kỷ lục nhanh nhất của mọi loại Rubik cũng trên 0,3 giây
   State state = IDLE;
   uint32_t solveMs = 0;
   int64_t startUs = 0, stopUs = 0;
@@ -102,6 +103,7 @@ class TimingCore {
       case RUNNING:
         if (both) {  // tay thứ hai chạm là dừng
           stopUs = confOn ? onUs : us;
+          if (stopUs - startUs < FALSE_START_US) { state = READY; break; }  // tay nảy lúc nhấc, không phải một lượt giải
           solveMs = (uint32_t)((stopUs - startUs + 500) / 1000);
           state = STOPPED;
           needRelease_ = true;  // phải nhấc tay ra rồi mới vào lượt mới
