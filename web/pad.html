@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Haitay: thử pad qua USB</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/be-vietnam-pro@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/saira-semi-condensed@5/600.css">
+<link rel="stylesheet" href="style.css">
+<style>
+  main { max-width: 860px; }
+  .mat .pad { border-radius: 32px; min-height: 190px; align-content: center; }
+  .mat .pad.on { background: var(--s1); color: #fff; } .mat .pad.on .lab { color: #fff; }
+  .lcd { display: grid; align-content: center; } .lcd[data-s=ready] .num { color: #5fd170; } .lcd[data-s=arming] .num { color: #ffd34d; }
+  #check { margin-top: 14px; } #check .step { font-size: 20px; font-weight: 600; } #check p + p { margin-top: 6px; }
+  progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--s1); }
+  .ok { color: var(--good); font-weight: 600; } .err { font-weight: 600; }
+  @media (max-width: 640px) { .mat { grid-template-columns: 1fr 1fr; border-radius: 26px; } .mat .lcd { grid-column: 1 / -1; grid-row: 1; } .mat .pad { min-height: 130px; } }
+</style>
+</head>
+<body>
+<header class="top"><div class="in" style="padding-bottom:10px"><a class="brand" href="./" style="text-decoration:none">Haitay</a></div></header>
+<main>
+  <h1>Thử pad qua USB, không cần màn hình</h1>
+  <div class="row">
+    <button class="primary" id="go">Kết nối USB</button>
+    <span class="muted" id="msg" role="status">Cắm ESP32 vào máy tính, bấm nút rồi chọn cổng CH340. Đừng đặt tay lên pad.</span>
+  </div>
+  <section class="mat">
+    <div class="pad" id="pL"><div class="lab">Pad trái (D32)</div><div class="num" id="vL">–</div><div class="lab" id="tL">chưa kết nối</div></div>
+    <div class="lcd" id="lcd"><div class="lab" id="st">Chưa kết nối</div><div class="num" id="time">0.00</div><div class="lab" id="last">&nbsp;</div></div>
+    <div class="pad" id="pR"><div class="lab">Pad phải (D27)</div><div class="num" id="vR">–</div><div class="lab" id="tR">chưa kết nối</div></div>
+  </section>
+  <section class="panel">
+    <h2>Kiểm tra pad</h2>
+    <p class="muted">Khoảng 15 giây. Máy đo lúc bỏ tay, lúc đặt từng tay, rồi nói pad có ổn không và nên đặt ngưỡng bao nhiêu.</p>
+    <div class="row" style="margin-top:12px"><button id="run" disabled>Bắt đầu kiểm tra</button></div>
+    <div id="check" role="status"></div>
+  </section>
+  <section class="panel">
+    <h2>Bấm giờ thử</h2>
+    <p>Đặt hai tay giữ 1,5 giây tới khi hiện <b>Sẵn sàng</b>. Nhấc một tay là chạy, đặt lại cả hai tay là dừng. Lượt thử cũng được lưu vào máy, muốn bỏ thì bấm nút Bỏ lượt.</p>
+  </section>
+</main>
+<script src="link.js"></script>
+<script src="pad.js"></script>
+</body>
+</html>
