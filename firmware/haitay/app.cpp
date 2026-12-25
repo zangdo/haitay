@@ -472,8 +472,12 @@ void setup() {
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
 
   SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
-  tft.begin(40000000);
+  tft.begin(TFT_HZ);
   tft.setRotation(0);
+  for (uint16_t c : {ILI9341_RED, ILI9341_GREEN, ILI9341_BLUE}) {  // nháy ba màu để biết màn nhận được lệnh
+    tft.fillScreen(c);
+    delay(150);
+  }
   tft.setTextWrap(false);
   clearScreen();
 
