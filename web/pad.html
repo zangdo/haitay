@@ -16,6 +16,8 @@
   #check { margin-top: 14px; } #check .step { font-size: 20px; font-weight: 600; } #check p + p { margin-top: 6px; }
   progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--s1); }
   .ok { color: var(--good); font-weight: 600; } .err { font-weight: 600; }
+  #btns { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  #btns li { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; } #btns li.on { background: var(--s1); border-color: var(--s1); color: #fff; } #btns li.on span { color: #fff; }
   @media (max-width: 640px) { .mat { grid-template-columns: 1fr 1fr; border-radius: 26px; } .mat .lcd { grid-column: 1 / -1; grid-row: 1; } .mat .pad { min-height: 130px; } }
 </style>
 </head>
@@ -37,6 +39,14 @@
     <p class="muted">Khoảng 15 giây. Máy đo lúc bỏ tay, lúc đặt từng tay, rồi nói pad có ổn không và nên đặt ngưỡng bao nhiêu.</p>
     <div class="row" style="margin-top:12px"><button id="run" disabled>Bắt đầu kiểm tra</button></div>
     <div id="check" role="status"></div>
+  </section>
+  <section class="panel">
+    <h2>Kiểm tra nút</h2>
+    <p class="muted">Nhấn từng nút trên mạch, ô tương ứng phải sáng lên lúc nhấn và tắt khi thả.</p>
+    <ul id="btns">
+      <li><b>Bỏ lượt (D25)</b><span class="muted">chưa kết nối</span></li><li><b>Session (D26)</b><span class="muted">chưa kết nối</span></li>
+      <li><b>Đồng bộ (D13)</b><span class="muted">chưa kết nối</span></li><li><b>BOOT trên bo</b><span class="muted">chưa kết nối</span></li>
+    </ul>
   </section>
   <section class="panel">
     <h2>Bấm giờ thử</h2>

@@ -632,9 +632,15 @@ void loop() {
   if (millis() - stuckR > PAD_STUCK_MS) { recalR = true; stuckR = millis(); }
 
   static uint32_t rawAt = 0;
+  static uint8_t seen = 0;  // nút nào có nhấn kể từ lần in trước, để cú nhấn nhanh cũng không lọt
+  if (rawStream) {
+    const uint8_t pins[4] = {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_BOOT};
+    for (int i = 0; i < 4; i++) if (digitalRead(pins[i]) == LOW) seen |= 1 << i;
+  }
   if (rawStream && millis() - rawAt >= 50) {
     rawAt = millis();
-    Serial.printf("L:%lu Lnen:%lu Lpm:%ld R:%lu Rnen:%lu Rpm:%ld nguong:%u\n", (unsigned long)padL.raw, (unsigned long)padL.base, (long)padL.permille(), (unsigned long)padR.raw, (unsigned long)padR.base, (long)padR.permille(), padThreshold);
+    Serial.printf("L:%lu Lnen:%lu Lpm:%ld R:%lu Rnen:%lu Rpm:%ld nguong:%u nut:%u\n", (unsigned long)padL.raw, (unsigned long)padL.base, (long)padL.permille(), (unsigned long)padR.raw, (unsigned long)padR.base, (long)padR.permille(), padThreshold, seen);
+    seen = 0;
   }
   delay(1);
 }

@@ -4,8 +4,8 @@
   const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
 
   function parseRaw(line) {
-    const m = /^L:(\d+) Lnen:(\d+) Lpm:(-?\d+) R:(\d+) Rnen:(\d+) Rpm:(-?\d+) nguong:(\d+)/.exec(line);
-    return m && { l: +m[1], lpm: +m[3], r: +m[4], rpm: +m[6], thr: +m[7] };
+    const m = /^L:(\d+) Lnen:(\d+) Lpm:(-?\d+) R:(\d+) Rnen:(\d+) Rpm:(-?\d+) nguong:(\d+)(?: nut:(\d+))?/.exec(line);
+    return m && { l: +m[1], lpm: +m[3], r: +m[4], rpm: +m[6], thr: +m[7], btn: m[8] === undefined ? null : +m[8] };
   }
 
   // off, left, right: các mẫu lúc bỏ tay, chỉ tay trái, chỉ tay phải. Đơn vị: phần nghìn so với lúc bỏ tay.
@@ -38,6 +38,13 @@
     return out;
   }
 
+  // Đếm số lần nhấn từng nút. Nút bị giữ quá 5 giây là kẹt: thường do cắm nhầm hai chân vốn thông nhau.
+  class Buttons {
+    constructor(n) { this.b = Array.from({ length: n }, () => ({ down: false, count: 0, since: 0 })); }
+    feed(mask, now) { this.b.forEach((x, i) => { const d = !!(mask >> i & 1); if (d && !x.down) { x.count++; x.since = now; } x.down = d; }); }
+    word(i, now) { const x = this.b[i]; return x.down ? (now - x.since > 5000 ? "kẹt, luôn báo nhấn" : "đang nhấn") : x.count ? `tốt, đã nhấn ${x.count} lần` : "chưa nhấn"; }
+  }
+
   // Đồng hồ trên trang chỉ để nhìn; kết quả đúng tới mili giây là số firmware gửi về.
   class Mirror {
     constructor() { this.s = "idle"; this.l = this.r = false; this.t = 0; this.ms = 0; this.needRelease = false; }
@@ -53,12 +60,12 @@
     stop(ms) { this.ms = ms; this.s = "done"; this.needRelease = true; }
   }
 
-  if (typeof module !== "undefined") { module.exports = { parseRaw, judge, Mirror }; return; }
+  if (typeof module !== "undefined") { module.exports = { parseRaw, judge, Mirror, Buttons }; return; }
 
   // ---- trang ----
   const $ = (id) => document.getElementById(id), { UsbLink } = window.Link, fmt = (ms) => (ms / 1000).toFixed(2);
   const p = (t, cls) => Object.assign(document.createElement("p"), { textContent: t, className: cls || "" });
-  const mir = new Mirror();
+  const mir = new Mirror(), btns = new Buttons(4);
   let link = null, take = null, lastAt = 0, askedAt = 0, latest = null, busy = false, heard = "", since = 0;
 
   class Tap extends UsbLink {
@@ -69,6 +76,7 @@
         latest = x; lastAt = performance.now();
         if (take) take.push(x);
         mir.feed(x, lastAt);
+        if (x.btn !== null) btns.feed(x.btn, lastAt);
         return;
       }
       const m = /^# solve seq=(\d+) ms=(\d+)/.exec(l);
@@ -89,6 +97,10 @@
         $("t" + k).textContent = raw ? (on ? "có tay" : "không có tay") : "không ra số đo";
       }
       $("msg").textContent = `Đang đọc pad. Ngưỡng chạm: ${latest.thr}‰.`;
+      document.querySelectorAll("#btns li").forEach((li, i) => {
+        li.classList.toggle("on", btns.b[i].down);
+        li.lastElementChild.textContent = latest.btn === null ? "cần firmware 1.2.6" : btns.word(i, now);
+      });
       $("lcd").dataset.s = mir.s; $("st").textContent = words[mir.s];
       $("time").textContent = fmt(mir.s === "run" ? now - mir.t : mir.ms);
     } else $("msg").textContent = now - since < 6000 ? "Đang chờ máy trả lời…"
