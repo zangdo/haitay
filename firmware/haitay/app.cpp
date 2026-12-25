@@ -111,11 +111,12 @@ void padInit() {
   chR = (touch_pad_t)digitalPinToTouchChannel(PIN_PAD_R);
   touch_pad_init();
   touch_pad_set_voltage(TOUCH_HVOLT_2V7, TOUCH_LVOLT_0V5, TOUCH_HVOLT_ATTEN_1V);
-  touch_pad_config(chL, 0);
-  touch_pad_config(chR, 0);
   touch_pad_set_measurement_clock_cycles(0x1C00);  // 7168 nhịp 8 MHz: khoảng 0,9 ms mỗi pad
   touch_pad_set_measurement_interval(0x10);        // nghỉ khoảng 0,1 ms giữa hai vòng
+  // Phải bật chế độ tự đo TRƯỚC khi khai báo pad: khai báo lúc còn ở chế độ thủ công thì driver gỡ pad khỏi vòng đo
   touch_pad_set_fsm_mode(TOUCH_FSM_MODE_TIMER);
+  touch_pad_config(chL, 0);
+  touch_pad_config(chR, 0);
 }
 
 struct Sample { int64_t us; bool l, r; };

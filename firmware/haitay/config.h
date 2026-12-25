@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#define FW_VERSION "1.2.2"
+#define FW_VERSION "1.2.3"
 
 // ---- chân (chữ trên bo in là D32, D27...) ----
 const uint8_t PIN_PAD_L = 32, PIN_PAD_R = 27;                    // dây từ pad mica, cắm thẳng, không điện trở kéo
