@@ -465,6 +465,62 @@ struct Button {
   }
 } btnDiscard = {PIN_DISCARD, false, 0}, btnSession = {PIN_SESSION, false, 0}, btnSync = {PIN_SYNC, false, 0}, btnBoot = {PIN_BOOT, false, 0};
 
+// ---------------------------------------------------------------- tự dò dây màn hình
+// Giữ BOOT 3 giây để chạy. Đèn xanh chớp mỗi lần thử. Máy lần lượt giả sử 5 dây tín hiệu bị cắm lẫn nhau theo mọi cách
+// (120 cách, đúng sơ đồ thử trước, rồi tới đổi chỗ 2 dây). Cách nào khớp thì màn hiện chữ, ghi rõ dây nào đang ở chân nào.
+// Gửi bằng phần mềm nên chậm và chịu được dây xấu. Đang hiện chữ mà giữ BOOT thì đứng lại. Xong thì máy tự khởi động lại.
+void screenTest() {
+  const int8_t pins[5] = {PIN_TFT_CS, PIN_TFT_RST, PIN_TFT_DC, PIN_TFT_MOSI, PIN_TFT_SCK};
+  const char *names[5] = {"CS", "RESET", "DC", "SDI", "SCK"};
+  SPI.end();
+
+  // Chân bị chập: kéo lên mà vẫn thấp là chập GND; kéo chân này xuống mà chân kia xuống theo là hai dây chập nhau
+  for (int8_t p : pins) pinMode(p, INPUT_PULLUP);
+  delay(5);
+  bool low[5];
+  for (int i = 0; i < 5; i++) {
+    low[i] = !digitalRead(pins[i]);
+    if (low[i]) Serial.printf("# day %s (D%d) chap GND\n", names[i], pins[i]);
+  }
+  for (int i = 0; i < 5; i++) {
+    pinMode(pins[i], OUTPUT);
+    digitalWrite(pins[i], LOW);
+    delay(2);
+    for (int j = i + 1; j < 5; j++)
+      if (!low[i] && !low[j] && !digitalRead(pins[j])) Serial.printf("# day %s va %s chap nhau\n", names[i], names[j]);
+    pinMode(pins[i], INPUT_PULLUP);
+    delay(2);
+  }
+
+  int n = 0;
+  for (int moved = 0; moved <= 5; moved++) {  // số dây lệch chỗ: 0, 2, 3, 4, 5
+    for (int code = 0; code < 3125; code++) {
+      int at[5], used = 0, off = 0, c = code;
+      for (int i = 0; i < 5; i++) { at[i] = c % 5; c /= 5; used |= 1 << at[i]; off += at[i] != i; }
+      if (used != 31 || off != moved) continue;
+      n++;
+      digitalWrite(PIN_LED, n & 1);
+      Serial.printf("# thu %d/120: CS=D%d RESET=D%d DC=D%d SDI=D%d SCK=D%d\n", n, pins[at[0]], pins[at[1]], pins[at[2]], pins[at[3]], pins[at[4]]);
+      Adafruit_ILI9341 t(pins[at[0]], pins[at[2]], pins[at[3]], pins[at[4]], pins[at[1]], -1);  // cs, dc, mosi, sclk, rst, miso
+      t.begin();
+      if (n == 1) for (uint16_t color : {ILI9341_RED, ILI9341_GREEN, ILI9341_BLUE}) { t.fillScreen(color); delay(700); }
+      t.fillRect(0, 0, 240, 170, BLACK);
+      t.setTextSize(2);
+      t.setTextColor(WHITE);
+      t.setCursor(8, 8);
+      t.print(moved ? "DAY BI LAN CHO" : "DAY DUNG HET");
+      for (int i = 0; i < 5; i++) {
+        t.setCursor(8, 40 + i * 24);
+        t.setTextColor(at[i] == i ? ILI9341_GREEN : ILI9341_RED);
+        t.printf("%-5s dang o D%d", names[i], pins[at[i]]);
+      }
+      delay(900);
+      while (digitalRead(PIN_BOOT) == LOW) delay(20);
+    }
+  }
+  ESP.restart();
+}
+
 // ----------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
@@ -533,6 +589,13 @@ void loop() {
     if (core.feed(s.l, s.r, s.us, allowArm)) saveSolve(core.solveMs);
   }
   if (PIN_LED >= 0) digitalWrite(PIN_LED, syncMode ? bleConnected || millis() / 250 % 2 : core.state == READY);
+
+  static uint32_t bootUp = 0;
+  if (digitalRead(PIN_BOOT) == HIGH) bootUp = millis();
+  else if (millis() - bootUp > 3000) {
+    while (digitalRead(PIN_BOOT) == LOW) { digitalWrite(PIN_LED, millis() / 60 % 2); delay(10); }  // đèn chớp nhanh: thả tay ra là chạy
+    screenTest();
+  }
 
   // 2. Nút, lệnh, đồng bộ. Lúc đang giữ tay hay đang giải thì không làm gì khác.
   bool calm = core.state == IDLE || core.state == STOPPED;
