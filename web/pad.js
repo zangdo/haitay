@@ -26,8 +26,9 @@
     const weak = (n, v, pin) => v < 20 && bad.push(`Pad ${n} gần như không nhận tay (${v}‰). Dây ${pin} chưa ăn vào mặt nhôm trần, hoặc đứt ở giữa.`);
     if (swapped) { weak("trái", tl, "D27"); weak("phải", tr, "D32"); } else { weak("trái", tl, "D32"); weak("phải", tr, "D27"); }
     if (bad.length) return { ...out, ok: false, lines: [...out.lines, ...bad] };
+    // Ngưỡng dưới 1/5 lúc có tay thì mới hơ tay đã nhận.
     // Ngưỡng chạm phải thấp hơn hẳn lúc có tay; ngưỡng nhả (một nửa) phải cao hơn nhiễu và tay bên kia.
-    const lo = Math.max(10, 2 * stray + 6), hi = Math.min(800, Math.floor(touch * 0.7));
+    const lo = Math.max(10, 2 * stray + 6, Math.round(touch * 0.2)), hi = Math.min(800, Math.floor(touch * 0.7));
     if (lo > hi) {
       out.lines.push(noise >= Math.max(cl, cr) ? "Số đo nhảy nhiều so với lúc có tay. Kiểm tra mối dây với nhôm, tách dây pad ra xa dây USB, rồi thử lại." : "Đặt một tay mà pad kia cũng nhận theo. Hai miếng nhôm hoặc hai dây pad đang quá gần hay chạm nhau.");
       return { ...out, ok: false };
@@ -107,6 +108,9 @@
       : heard ? `Máy có gửi chữ nhưng chưa có số đo pad. Bấm nút EN trên bo. Dòng cuối nhận được: “${heard.slice(0, 120)}”`
       : "Cổng đã mở nhưng máy im lặng. Bấm nút EN trên bo; vẫn im thì chọn nhầm cổng, hoặc cần nạp lại firmware.";
     $("run").disabled = !live || busy;
+    $("thrGo").disabled = !live || busy;
+    if (live && want && latest.thr === want) { $("thrMsg").textContent = `Máy đã lưu ngưỡng ${want}‰.`; want = 0; }
+    else if (want && now - wantAt > 2500) { $("thrMsg").textContent = "Máy chưa nhận. Bỏ hai tay khỏi pad rồi bấm Lưu lại."; want = 0; }
     requestAnimationFrame(paint);
   }
 
@@ -119,6 +123,10 @@
   };
   if (/Claude\/|Electron\//.test(navigator.userAgent)) { $("go").disabled = true; $("msg").textContent = "Trang đang mở trong ứng dụng, ở đây không chọn được cổng USB. Chép địa chỉ này rồi mở bằng Chrome hoặc Edge: " + location.origin + location.pathname; }
   else if (!UsbLink.supported) { $("go").disabled = true; $("msg").textContent = "Trình duyệt này không đọc được USB. Mở bằng Chrome hoặc Edge trên máy tính."; }
+
+  let want = 0, wantAt = 0;
+  $("thr").oninput = () => { $("thrV").textContent = $("thr").value + "‰"; };
+  $("thrGo").onclick = async () => { want = +$("thr").value; wantAt = performance.now(); $("thrMsg").textContent = "Đang lưu…"; await link.send("THR " + want); };
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   async function measure(text, first) {  // 2 giây để đổi tay, 2,5 giây lấy số

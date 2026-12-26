@@ -41,6 +41,17 @@
     <div id="check" role="status"></div>
   </section>
   <section class="panel">
+    <h2>Độ nhạy của pad</h2>
+    <p class="muted">Ngưỡng càng cao thì càng phải chạm chắc. Hơ tay đã nhận thì kéo lên, đặt tay mà không nhận thì kéo xuống. Lưu vào máy, tắt điện không mất.</p>
+    <div class="row" style="margin-top:12px">
+      <label for="thr">Ngưỡng chạm</label>
+      <input type="range" id="thr" min="20" max="600" step="10" value="120" style="flex:1;min-width:180px">
+      <b id="thrV">120‰</b>
+      <button class="primary" id="thrGo" disabled>Lưu ngưỡng</button>
+    </div>
+    <p class="muted" id="thrMsg" role="status" style="margin-top:8px">&nbsp;</p>
+  </section>
+  <section class="panel">
     <h2>Kiểm tra nút</h2>
     <p class="muted">Nhấn từng nút trên mạch, ô tương ứng phải sáng lên lúc nhấn và tắt khi thả.</p>
     <ul id="btns">

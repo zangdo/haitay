@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#define FW_VERSION "1.2.6"
+#define FW_VERSION "1.2.7"
 
 // ---- chân (chữ trên bo in là D32, D27...) ----
 const uint8_t PIN_PAD_L = 32, PIN_PAD_R = 27;                    // dây từ pad mica, cắm thẳng, không điện trở kéo
@@ -22,7 +22,7 @@ const uint8_t DEBOUNCE = 5;       // số mẫu 1 ms giống nhau để công nh
                                   // Không làm chậm kết quả, vì mốc giờ lấy ở mẫu đầu tiên
 
 // ---- pad cảm ứng ----
-const uint16_t PAD_ON_PERMILLE = 60;     // lệch quá 6 % so với nền là chạm. Chỉnh khi chạy bằng lệnh THR
+const uint16_t PAD_ON_PERMILLE = 120;    // lệch quá 12 % so với nền là chạm; 6 % thì mới hơ tay đã nhận. Chỉnh khi chạy bằng lệnh THR
 const uint32_t PAD_STUCK_MS = 20000;     // một pad báo chạm hoài lúc máy rảnh: coi là kẹt, lấy lại mức nền
 
 // ---- khác ----
