@@ -67,8 +67,8 @@ begin
            coalesce((x->>4)::smallint, 0)
       from jsonb_array_elements(s->'solves') x
     on conflict (user_id, device_id, seq) do update
-      set deleted = excluded.deleted,
-          penalty = excluded.penalty;
+      set deleted = solves.deleted or excluded.deleted,
+          penalty = case when excluded.penalty <> 0 then excluded.penalty else solves.penalty end;
     get diagnostics n = row_count;
     added := added + n;
   end loop;

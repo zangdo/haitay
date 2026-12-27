@@ -4,6 +4,7 @@
 //            timing.h    lọc cảm ứng, chống nảy, máy trạng thái đo giờ
 //            record.h    bản ghi 16 byte và CRC
 //            flashlog.h  nhật ký trong flash, chịu được rút điện
+//            tftprobe.h  hỏi màn hình, tìm dây màn cắm ở chân nào
 //            stats.h     Ao5, Ao12, Ao100 trong session
 //            app.cpp     phần cứng: pad, màn hình, nút, đồng hồ, Bluetooth, USB
 //
@@ -29,6 +30,7 @@
 #include "flashlog.h"
 #include "rtc.h"
 #include "stats.h"
+#include "tftprobe.h"
 #include "timing.h"
 
 // ---------------------------------------------------------------- flash
@@ -226,8 +228,8 @@ QueueHandle_t cmdQueue;
 struct CmdMsg { uint8_t op; uint32_t arg; Via via; };
 
 bool syncMode = false;
-uint32_t syncSince = 0;
-volatile bool bleConnected = false;
+uint32_t syncSince = 0, ackExitAt = 0;
+volatile bool bleConnected = false, exitSyncOnDrop = false;
 volatile uint16_t bleMtu = 23;
 NimBLECharacteristic *chInfo = nullptr, *chLog = nullptr;
 bool bleReady = false;
@@ -258,6 +260,7 @@ struct ServerCb : NimBLEServerCallbacks {
     bleConnected = false;
     Serial.println("# bluetooth ngat");
     bleMtu = 23;
+    if (ackExitAt) { exitSyncOnDrop = true; return; }
     if (syncMode) NimBLEDevice::startAdvertising();
   }
 } serverCb;
@@ -284,12 +287,16 @@ void startSync() {
   if (!bleReady) startBle();
   NimBLEDevice::startAdvertising();
   syncMode = true;
+  ackExitAt = 0;
+  exitSyncOnDrop = false;
   syncSince = millis();
   core.toIdle();
   Serial.printf("# bluetooth mo, ten %s\n", deviceId.c_str());
 }
 void stopSync() {
   syncMode = false;
+  ackExitAt = 0;
+  exitSyncOnDrop = false;
   if (tx.via == VIA_BLE) tx.via = VIA_NONE;
   if (!bleReady) return;
   NimBLEDevice::stopAdvertising();
@@ -368,6 +375,10 @@ void pumpTx() {
 
 // ---------------------------------------------------------------- lệnh gõ qua cổng USB
 bool rawStream = false;
+char tftNote[72] = "";
+void tftStart();
+void clearScreen();
+void wireTest();
 void readSerial() {
   static char line[40];
   static uint8_t n = 0;
@@ -394,18 +405,72 @@ void readSerial() {
         else Serial.println("# EDIT <seq> <OK|+2|DNF|DEL>");
       } else Serial.println("# EDIT <seq> <OK|+2|DNF|DEL>");
     }
-    else if (!strcmp(line, "RAW")) rawStream = !rawStream;                  // bật/tắt in số đo pad để chỉnh ngưỡng
+    else if (!strcmp(line, "RAW")) { rawStream = !rawStream; if (rawStream) Serial.printf("# man: %s\n", tftNote); }  // bật/tắt in số đo pad
+    else if (!strcmp(line, "MAN")) { tftStart(); clearScreen(); }           // tìm và cài lại màn hình
+    else if (!strcmp(line, "WIRE")) wireTest();                             // dò dây: đầu dây chạm GND là hiện tên chân
     else if (!strcmp(line, "CAL")) { recalL = true; recalR = true; }        // lấy lại mức nền, nhớ bỏ tay ra
     else if (!strncmp(line, "THR ", 4) && arg >= 5 && arg <= 800) {         // đổi ngưỡng chạm, nhớ cả sau khi tắt máy
       padThreshold = arg;
       prefs.putUShort("thr", padThreshold);
       Serial.printf("# nguong cham = %u phan nghin\n", padThreshold);
-    } else Serial.println("# lenh: INFO SYNC ACK n TIME unix WIPE EDIT seq OK|+2|DNF|DEL RAW CAL THR n");
+    } else Serial.println("# lenh: INFO SYNC ACK n TIME unix WIPE EDIT seq OK|+2|DNF|DEL RAW CAL THR n MAN WIRE");
   }
 }
 
 // ---------------------------------------------------------------- màn hình 240x320, dựng dọc
-Adafruit_ILI9341 tft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
+// Chân của màn chỉ biết chắc sau khi hỏi màn, nên đối tượng tft được dựng lúc khởi động chứ không dựng sẵn.
+alignas(Adafruit_ILI9341) uint8_t tftMem[sizeof(Adafruit_ILI9341)];
+Adafruit_ILI9341 &tft = *reinterpret_cast<Adafruit_ILI9341 *>(tftMem);
+const uint8_t WIRE_PINS[8] = {PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_MOSI, PIN_TFT_SCK, PIN_TFT_RST, 19, 4, 15};  // chân màn và các chân trống sát bên
+
+struct GpioIo {
+  void out(uint8_t p) { pinMode(p, OUTPUT); }
+  void in(uint8_t p) { pinMode(p, INPUT_PULLUP); }
+  void set(uint8_t p, int v) { gpio_set_level((gpio_num_t)p, v); }
+  int get(uint8_t p) { return gpio_get_level((gpio_num_t)p); }
+  void wait() { delayMicroseconds(1); }
+};
+
+void tftStart() {
+  SPI.end();
+  GpioIo io;
+  TftProbe<GpioIo> probe(io);
+  TftPins p = {(uint8_t)PIN_TFT_CS, (uint8_t)PIN_TFT_DC, (uint8_t)PIN_TFT_MOSI, (uint8_t)PIN_TFT_SCK};
+  bool found = probe.find(p, WIRE_PINS, 8);
+  // Màn có trả lời thì khởi động lại nó bằng lệnh. Không trả lời thì dùng sơ đồ mặc định và chân RESET.
+  new (tftMem) Adafruit_ILI9341(p.cs, p.dc, found ? -1 : PIN_TFT_RST);
+  uint32_t hz = TFT_HZ;
+  uint8_t power = 0;
+  for (; ; hz /= 4) {  // gửi xong đọc lại xem màn đã bật thật chưa; chưa thì gửi chậm hơn
+    SPI.begin(p.sck, -1, p.sda, p.cs);
+    tft.begin(hz);
+    if (!found) break;
+    SPI.end();
+    power = probe.value(p, 0x0A);
+    bool ok = probe.value(p, 0x0C) == 0x55 && (power & 0x14) == 0x14;  // đúng kiểu điểm ảnh, đã thức, đã bật hình
+    SPI.begin(p.sck, -1, p.sda, p.cs);
+    if (ok || hz < 1000000) break;
+  }
+  if (found) snprintf(tftNote, sizeof tftNote, "co CS=%u DC=%u SDI=%u SCK=%u kHz=%lu nguon=%02X", p.cs, p.dc, p.sda, p.sck, (unsigned long)(hz / 1000), power);
+  else strlcpy(tftNote, "khong tra loi", sizeof tftNote);
+  Serial.printf("# man: %s\n", tftNote);
+  tft.setRotation(0);
+  for (uint16_t c : {ILI9341_RED, ILI9341_GREEN, ILI9341_BLUE}) { tft.fillScreen(c); delay(150); }  // nháy ba màu để biết màn nhận được lệnh
+  tft.setTextWrap(false);
+}
+
+// Dò dây không cần đồng hồ đo: các chân được kéo lên, đầu kia của dây chạm GND thì chân đó xuống thấp.
+// Gõ dòng bất kỳ để thoát; máy tự khởi động lại.
+void wireTest() {
+  SPI.end();
+  for (uint8_t p : WIRE_PINS) pinMode(p, INPUT_PULLUP);
+  while (!Serial.available()) {
+    unsigned low = 0;
+    for (int t = 0; t < 50; t++) { for (int i = 0; i < 8; i++) if (digitalRead(WIRE_PINS[i]) == LOW) low |= 1u << i; delay(1); }
+    Serial.printf("W:%u\n", low);
+  }
+  ESP.restart();
+}
 const uint16_t BLACK = ILI9341_BLACK, WHITE = ILI9341_WHITE, GREY = 0x8C71;
 
 // Một dòng chữ nhớ nội dung cũ của nó: không đổi thì không vẽ, đổi thì đè chữ mới lên nên không nháy
@@ -590,14 +655,7 @@ void setup() {
   for (uint8_t p : {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_BOOT}) pinMode(p, INPUT_PULLUP);
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
 
-  SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
-  tft.begin(TFT_HZ);
-  tft.setRotation(0);
-  for (uint16_t c : {ILI9341_RED, ILI9341_GREEN, ILI9341_BLUE}) {  // nháy ba màu để biết màn nhận được lệnh
-    tft.fillScreen(c);
-    delay(150);
-  }
-  tft.setTextWrap(false);
+  tftStart();
   clearScreen();
 
   prefs.begin("haitay");
@@ -671,9 +729,11 @@ void loop() {
     CmdMsg m;
     while (xQueueReceive(cmdQueue, &m, 0)) {
       runCommand(m);
-      if (m.op == CMD_WIPE) { delay(150); stopSync(); }
+      if (m.op == CMD_ACK && m.via == VIA_BLE) ackExitAt = millis() + 2000;  // giữ 2 giây chờ WIPE tùy chọn, rồi tự thoát
+      if (m.op == CMD_WIPE) { ackExitAt = 0; delay(150); stopSync(); }
     }
     pumpTx();
+    if (syncMode && (exitSyncOnDrop || (ackExitAt && (int32_t)(millis() - ackExitAt) >= 0))) stopSync();
     if (syncMode && !bleConnected && millis() - syncSince > SYNC_IDLE_MS) stopSync();
   }
 

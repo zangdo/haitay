@@ -398,7 +398,9 @@ window.HAITAY_CONFIG = {
       [this.infoC, this.logC, this.ctrlC] = [await s.getCharacteristic(UUID(1)), await s.getCharacteristic(UUID(3)), await s.getCharacteristic(UUID(4))];
       await this.logC.startNotifications();
       this.logC.addEventListener("characteristicvaluechanged", (e) => {
-        const v = e.target.value; this.inbox && this.inbox.frame(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        if (b[0] === 0x12 && this.wipeWaiter) { const fn = this.wipeWaiter; this.wipeWaiter = null; fn(b[1] === 1); return; }
+        this.inbox && this.inbox.frame(b);
       });
     }
     async info() { return parseInfo(new TextDecoder().decode(await this.infoC.readValue())); }
@@ -409,7 +411,13 @@ window.HAITAY_CONFIG = {
     }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { await this.cmd(CMD.ACK, seq); }
-    async wipe() { await this.cmd(CMD.WIPE, 0); return true; }
+    async wipe() {
+      const p = withTimeout(new Promise((ok) => { this.wipeWaiter = ok; }), 4000, "Máy không trả lời lệnh xóa bộ nhớ.");
+      try { await this.cmd(CMD.WIPE, 0); } catch (e) { this.wipeWaiter = null; throw e; }
+      const ok = await p;
+      if (!ok) throw new Error("Máy từ chối xóa vì vẫn còn lượt chưa đồng bộ.");
+      return true;
+    }
     async close() { try { this.dev.gatt.disconnect(); } catch (e) {} }
   }
 
@@ -518,7 +526,7 @@ window.HAITAY_CONFIG = {
         const bySeq = new Map(s.solves.map((x) => [x.seq, x]));
         n.solves.forEach((x) => {
           const cur = bySeq.get(x.seq);
-          if (cur) { cur.del = !!x.del; cur.pen = x.pen || 0; }
+          if (cur) { cur.del = !!(cur.del || x.del); if (x.pen) cur.pen = x.pen; }
           else { s.solves.push({ ...x, pen: x.pen || 0 }); added++; }
         });
       }
@@ -528,7 +536,7 @@ window.HAITAY_CONFIG = {
   }
 
   class CloudStore {
-    constructor(cfg) { this.sb = root.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); }
+    constructor(cfg) { this.sb = root.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); this.hasPenalty = true; }
     // Supabase đăng nhập bằng email, nên tên đăng nhập được ghép thành một địa chỉ giả, không gửi thư đi đâu.
     email(name) { return name.trim().toLowerCase() + "@haitay-user.com"; }
     check({ data, error }) {
@@ -558,11 +566,19 @@ window.HAITAY_CONFIG = {
       }
     }
     async load() {
-      const [topics, ss, sv] = await Promise.all([
+      const [topics, ss] = await Promise.all([
         this.all("topics", "id,name,color", "created_at", "id"),
         this.all("sessions", "id,topic_id,device_id,first_seq,started_at,estimated", "started_at", "id"),
-        this.all("solves", "session_id,seq,time_ms,ts,deleted,penalty", "session_id", "seq"),
       ]);
+      let sv;
+      try {
+        sv = await this.all("solves", this.hasPenalty ? "session_id,seq,time_ms,ts,deleted,penalty" : "session_id,seq,time_ms,ts,deleted", "session_id", "seq");
+      } catch (e) {
+        if (this.hasPenalty && /penalty|42703/i.test(e.message || "")) {
+          this.hasPenalty = false;
+          sv = await this.all("solves", "session_id,seq,time_ms,ts,deleted", "session_id", "seq");
+        } else throw e;
+      }
       const map = new Map(ss.map((s) => [s.id, { id: s.id, topicId: s.topic_id, deviceId: s.device_id, firstSeq: s.first_seq, startedAt: s.started_at, estimated: s.estimated, solves: [] }]));
       sv.forEach((x) => { const s = map.get(x.session_id); if (s) s.solves.push({ seq: x.seq, ms: x.time_ms, ts: x.ts, del: x.deleted, pen: x.penalty || 0 }); });
       this.n = topics.length;
@@ -574,11 +590,14 @@ window.HAITAY_CONFIG = {
     async moveSession(id, topicId) { this.check(await this.sb.from("sessions").update({ topic_id: topicId }).eq("id", id)); }
     async deleteSession(id) { this.check(await this.sb.from("sessions").delete().eq("id", id)); }
     async setDeleted(session, seq, del) { this.check(await this.sb.from("solves").update({ deleted: del }).eq("session_id", session.id).eq("seq", seq)); }
-    async setPenalty(session, seq, pen) { this.check(await this.sb.from("solves").update({ penalty: pen }).eq("session_id", session.id).eq("seq", seq)); }
+    async setPenalty(session, seq, pen) {
+      if (!this.hasPenalty) throw new Error("Cần chạy lại cloud/schema.sql trên Supabase để bật +2/DNF.");
+      this.check(await this.sb.from("solves").update({ penalty: pen }).eq("session_id", session.id).eq("seq", seq));
+    }
     // Một lệnh, một giao dịch: hoặc vào hết, hoặc không vào gì. Trả về rồi mới được ACK thiết bị.
     async importAll(list) {
       return this.check(await this.sb.rpc("import_sessions", {
-        p: list.map((s) => ({ device_id: s.deviceId, first_seq: s.firstSeq, topic_id: s.topicId, started_at: s.startedAt, estimated: s.estimated, solves: s.solves.map((x) => [x.seq, x.ms, x.ts, x.del, x.pen || 0]) })),
+        p: list.map((s) => ({ device_id: s.deviceId, first_seq: s.firstSeq, topic_id: s.topicId, started_at: s.startedAt, estimated: s.estimated, solves: s.solves.map((x) => (this.hasPenalty ? [x.seq, x.ms, x.ts, x.del, x.pen || 0] : [x.seq, x.ms, x.ts, x.del])) })),
       }));
     }
   }

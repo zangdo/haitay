@@ -75,7 +75,9 @@
       [this.infoC, this.logC, this.ctrlC] = [await s.getCharacteristic(UUID(1)), await s.getCharacteristic(UUID(3)), await s.getCharacteristic(UUID(4))];
       await this.logC.startNotifications();
       this.logC.addEventListener("characteristicvaluechanged", (e) => {
-        const v = e.target.value; this.inbox && this.inbox.frame(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        if (b[0] === 0x12 && this.wipeWaiter) { const fn = this.wipeWaiter; this.wipeWaiter = null; fn(b[1] === 1); return; }
+        this.inbox && this.inbox.frame(b);
       });
     }
     async info() { return parseInfo(new TextDecoder().decode(await this.infoC.readValue())); }
@@ -86,7 +88,13 @@
     }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { await this.cmd(CMD.ACK, seq); }
-    async wipe() { await this.cmd(CMD.WIPE, 0); return true; }
+    async wipe() {
+      const p = withTimeout(new Promise((ok) => { this.wipeWaiter = ok; }), 4000, "Máy không trả lời lệnh xóa bộ nhớ.");
+      try { await this.cmd(CMD.WIPE, 0); } catch (e) { this.wipeWaiter = null; throw e; }
+      const ok = await p;
+      if (!ok) throw new Error("Máy từ chối xóa vì vẫn còn lượt chưa đồng bộ.");
+      return true;
+    }
     async close() { try { this.dev.gatt.disconnect(); } catch (e) {} }
   }
 

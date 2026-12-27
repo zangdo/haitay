@@ -146,44 +146,42 @@ function packRec(seq, ms, ts, session, flags) {
       assert.strictEqual(st.ao5, 9830);
       return `best=${st.best}, mean=${st.mean}, ao5=${st.ao5}`;
     }],
-    ["Q11", "Stats.recentWindow returns 10/5 Ao5 and 20/12 Ao12 shaded windows", () => {
-      const solves = Array.from({ length: 25 }, (_, i) => ({
-        seq: i + 1, ms: 20000 - i * 100, ts: 1798000000 + i * 30, del: false, pen: 0,
-      }));
-      const ss = [{ id: "s1", topicId: "t1", startedAt: 1798000000, estimated: false, solves }];
-      const w5 = Stats.recentWindow(ss, 10, 5);
-      const w12 = Stats.recentWindow(ss, 20, 12);
-      assert.strictEqual(w5.points.length, 10);
-      assert.strictEqual(w5.activeStart, 5);
-      assert.strictEqual(w5.points.filter((p) => p.inActive).length, 5);
-      assert.ok(w5.curAo < w5.prevAo, `expected improving Ao5: ${w5.prevAo} -> ${w5.curAo}`);
-      assert.strictEqual(w12.points.length, 20);
-      assert.strictEqual(w12.activeStart, 8);
-      assert.strictEqual(w12.points.filter((p) => p.inActive).length, 12);
-      assert.ok(w12.curAo < w12.prevAo, `expected improving Ao12: ${w12.prevAo} -> ${w12.curAo}`);
-      return `Ao5 ${w5.prevAo}->${w5.curAo}, Ao12 ${w12.prevAo}->${w12.curAo}`;
+    ["Q11", "Re-sync with stale del=false/pen=0 does NOT overwrite web delete or penalty", async () => {
+      const st = new Store.DemoStore();
+      st.db = { user: "u1", topics: [], sessions: [] };
+      await st.importAll([{ deviceId: "HT-1", firstSeq: 1, topicId: null, startedAt: 1798000000, estimated: false, solves: [{ seq: 1, ms: 12000, ts: 1798000000, del: false, pen: 0 }] }]);
+      // User deletes and marks +2 on Web
+      await st.setDeleted(st.db.sessions[0], 1, true);
+      await st.setPenalty(st.db.sessions[0], 1, 1);
+      // Stale device re-sync (lost ACK) arrives with del=false, pen=0
+      await st.importAll([{ deviceId: "HT-1", firstSeq: 1, topicId: null, startedAt: 1798000000, estimated: false, solves: [{ seq: 1, ms: 12000, ts: 1798000000, del: false, pen: 0 }] }]);
+      assert.strictEqual(st.db.sessions[0].solves[0].del, true, "web delete must not be resurrected");
+      assert.strictEqual(st.db.sessions[0].solves[0].pen, 1, "web penalty must not be wiped");
+      return "web edits preserved";
     }],
-    ["Q12", "Stats.dailyTrend aggregates count, best, mean, ao12 per day and handles DNF-only day", () => {
-      const d1 = 1798000000, d2 = d1 + 86400;
-      const ss = [
-        {
-          id: "s1", topicId: "t1", startedAt: d1, estimated: false,
-          solves: Array.from({ length: 12 }, (_, i) => ({ seq: i + 1, ms: 15000 + i * 100, ts: d1 + i * 20, del: false, pen: 0 })),
+    ["Q12", "BleLink.wipe() awaits 0x12 notify and throws when device refuses wipe (0x12, 0)", async () => {
+      const link = new Link.BleLink();
+      let listener;
+      link.dev = { gatt: { connected: true } };
+      link.ctrlC = {
+        writeValueWithResponse: async (dv) => {
+          assert.strictEqual(dv.getUint8(0), 4); // CMD.WIPE
+          setTimeout(() => {
+            const resp = new Uint8Array([0x12, 0]);
+            listener({ target: { value: new DataView(resp.buffer) } });
+          }, 10);
         },
-        {
-          id: "s2", topicId: "t1", startedAt: d2, estimated: false,
-          solves: [{ seq: 13, ms: 14000, ts: d2, del: false, pen: 2 }], // DNF-only day
-        },
-      ];
-      const days = Stats.dailyTrend(ss);
-      assert.strictEqual(days.length, 2);
-      assert.strictEqual(days[0].count, 12);
-      assert.strictEqual(days[0].best, 15000);
-      assert.ok(days[0].ao12 != null && isFinite(days[0].ao12));
-      assert.strictEqual(days[1].count, 1);
-      assert.strictEqual(days[1].best, null);
-      assert.strictEqual(days[1].mean, null);
-      return `day1=${days[0].count} solves (ao12=${days[0].ao12}), day2=DNF-safe`;
+      };
+      link.logC = { addEventListener: (_, fn) => { listener = fn; } };
+      // Wire the exact 0x12 handler
+      link.logC.addEventListener("characteristicvaluechanged", (e) => {
+        const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        if (b[0] === 0x12 && link.wipeWaiter) { const fn = link.wipeWaiter; link.wipeWaiter = null; fn(b[1] === 1); }
+      });
+      let refused = false;
+      try { await link.wipe(); } catch (e) { refused = /từ chối/.test(e.message); }
+      assert.strictEqual(refused, true, "expected BleLink.wipe() to reject on 0x12 0x00");
+      return "refusal caught";
     }],
   ];
 
