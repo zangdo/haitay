@@ -63,14 +63,14 @@
     });
   }
 
-  // Từng lượt một: chấm mờ là lượt lẻ, hai đường là Ao12 và Ao100
+  // Từng lượt một: chấm mờ là lượt lẻ, ba đường là Ao5, Ao12 và Ao100. Quá 400 lượt thì thôi vẽ Ao5 vì nó che hết hai đường kia
   function solves(el, tl) {
     draw(el, (w) => {
       const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, t = tl.map((p) => p.ms).filter(isFinite), lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
       const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây"), n = tl.length, x = (i) => (n === 1 ? w / 2 : m.l + 4 + (i / (n - 1)) * (w - m.l - m.r - 8)), cy = (v) => f.y(Math.min(v, hi + pad));
-      const line = (key, col) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || !isFinite(p[key]) || (key === "ao12" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null && isFinite(p[key])) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`; };
-      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => (isFinite(p.ms) ? `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0` : "")).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
-      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}${tl[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
+      const line = (key, col, wide = 2) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || !isFinite(p[key]) || (key !== "ao100" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null && isFinite(p[key])) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${wide}" stroke-linejoin="round"/>`; };
+      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => (isFinite(p.ms) ? `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0` : "")).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + (n <= 400 ? line("ao5", "var(--s3)", 1.4) : "") + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
+      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}${tl[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo5 ${fmt(tl[i].ao5, 1)}, Ao12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
     });
   }
 
@@ -102,5 +102,48 @@
     cal.onpointermove = (e) => { const t = e.target.dataset.t; if (t) { const r = e.target.getBoundingClientRect(); showTip(r.left + 8, r.top, t); } else hideTip(); };
     cal.onpointerleave = hideTip;
   }
-  root.Charts = { progress, solves, columns, calendar, axisSec, esc, hideTip };
+  // Các lượt mới nhất: mỗi cột một lượt, n lượt đang tính vào Ao nằm trên nền tô, đường là Ao chạy tới lượt đó
+  function recent(el, win) {
+    const p = win.points, k = p.length, ok = [...p.flatMap((q) => [q.ms, q.ao]), win.prev].filter((v) => v != null && isFinite(v));
+    if (!ok.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ.</p>`; return; }
+    draw(el, (w) => {
+      const h = 220, m = { l: 44, r: 8, t: 26, b: 26 }, f = frame(w, h, 0, Math.max(...ok) * 1.08, m, "giây"), slot = (w - m.l - m.r) / k, bw = Math.min(30, slot * 0.68), x = (i) => m.l + slot * (i + 0.5), y0 = h - m.b;
+      const cut = p.findIndex((q) => q.active), sx = m.l + slot * cut;
+      const bar = (q, i) => {
+        const X = x(i) - bw / 2;
+        if (!isFinite(q.ms)) return `<rect x="${X}" y="${m.t + 6}" width="${bw}" height="${y0 - m.t - 6}" rx="4" fill="none" stroke="var(--bad)" stroke-dasharray="3 3"/>` + (bw >= 11 ? `<text transform="translate(${x(i) + 4},${y0 - 8}) rotate(-90)" style="fill:var(--bad)">DNF</text>` : "");
+        const a = f.y(q.ms), r = Math.min(4, bw / 2);
+        return `<path d="M${X},${y0}V${a + r}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}V${y0}z" fill="${q.active ? "var(--s1)" : "var(--dot)"}"/>`;
+      };
+      let d = "", on = false;
+      p.forEach((q, i) => { const good = q.ao != null && isFinite(q.ao); if (good) d += `${on ? "L" : "M"}${x(i).toFixed(1)},${f.y(q.ao).toFixed(1)}`; on = good; });
+      const one = /^M[^L]+$/.test(d) && p[k - 1].ao != null && isFinite(p[k - 1].ao) ? `<circle cx="${x(k - 1)}" cy="${f.y(p[k - 1].ao)}" r="4" fill="var(--s2)"/>` : "";
+      el.innerHTML = svg(w, h, `Ao${win.n} hiện tại ${fmt(win.cur, 1)}, tính từ ${Math.min(win.n, k)} lượt mới nhất`,
+        `<rect x="${sx}" y="${m.t}" width="${w - m.r - sx}" height="${y0 - m.t}" fill="var(--band)"/>` + f.g + p.map(bar).join("") + cross(h, m) +
+        `<path d="${d}" fill="none" stroke="var(--surface)" stroke-width="5" stroke-linejoin="round" opacity=".85"/><path d="${d}" fill="none" stroke="var(--s2)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` + one +
+        xLabels(k, x, w, h, m, (i) => (i === k - 1 ? "Mới nhất" : `−${k - 1 - i}`)));
+      hover(el, w, h, m, p.map((_, i) => x(i)), (i) => `${root.App.when(p[i].ts)}\nLượt này ${fmt(p[i].ms)}${p[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo${win.n} tới lượt này ${fmt(p[i].ao, 1)}`);
+    });
+  }
+
+  // Mỗi ngày tập một điểm. Thời gian ở khung trên, số lượt ở khung dưới, chung trục ngày nhưng mỗi khung một thước đo riêng.
+  function daily(el, days) {
+    const ok = days.flatMap((d) => [d.best, d.mean, d.ao12, d.ao100]).filter((v) => v != null && isFinite(v));
+    if (!ok.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ.</p>`; return; }
+    draw(el, (w) => {
+      const h = 370, m = { l: 44, r: 14, t: 26, b: 128 }, lo = Math.min(...ok), hi = Math.max(...ok), pad = (hi - lo) * 0.08 || 500, f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây");
+      const n = days.length, iw = w - m.l - m.r, slot = iw / n, x = (i) => m.l + slot * (i + 0.5), y0 = h - 28, H = 62, top = Math.max(...days.map((d) => d.count)), bw = Math.min(24, Math.max(1.5, slot - 2));
+      const line = (key, col, more = "") => { let d = "", on = false; days.forEach((q, i) => { const v = q[key], good = v != null && isFinite(v); if (good) d += `${on ? "L" : "M"}${x(i).toFixed(1)},${f.y(v).toFixed(1)}h0`; on = good; }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${more}/>`; };
+      const cols = days.map((d, i) => { const b = Math.max(2, (d.count / top) * H), r = Math.min(4, bw / 2, b), X = x(i) - bw / 2; return `<path d="M${X},${y0}v${-(b - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${b - r}z" fill="var(--dot)"/>`; }).join("");
+      el.innerHTML = svg(w, h, `Thời gian giải và số lượt theo ${n} ngày tập`, f.g +
+        `<text x="${m.l - 8}" y="${y0 - H - 10}" text-anchor="end">lượt</text>` + [0, top].map((v) => `<line x1="${m.l}" x2="${w - m.r}" y1="${y0 - (v / top) * H}" y2="${y0 - (v / top) * H}" stroke="var(--line)"/><text x="${m.l - 8}" y="${y0 - (v / top) * H + 4}" text-anchor="end">${v}</text>`).join("") + cols +
+        `<line class="cross" y1="${m.t}" y2="${y0}" stroke="var(--ink-2)" style="opacity:0"/>` +
+        line("ao100", "var(--s4)", 'stroke-dasharray="6 4"') + line("ao12", "var(--s3)") + line("mean", "var(--s1)") +
+        days.map((d, i) => (d.best == null ? "" : `<circle cx="${x(i)}" cy="${f.y(d.best)}" r="${n > 45 ? 3 : 4}" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/>`)).join("") +
+        xLabels(n, x, w, h, m, (i) => dm(days[i].ts)));
+      hover(el, w, h, m, days.map((_, i) => x(i)), (i) => { const d = days[i]; return `Ngày ${d.day.split("-").reverse().join("/")}, ${d.count} lượt\nTrung bình ${fmt(d.mean, 1)}, nhanh nhất ${fmt(d.best)}\nCuối ngày: Ao12 ${fmt(d.ao12, 1)}, Ao100 ${fmt(d.ao100, 1)}`; });
+    });
+  }
+
+  root.Charts = { progress, solves, columns, calendar, recent, daily, axisSec, esc, hideTip };
 })(window);

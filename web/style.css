@@ -1,22 +1,32 @@
 :root {
   --page: #eaeff4; --surface: #ffffff; --sunk: #f3f6f9; --line: #d5dee7;
   --ink: #12263a; --ink-2: #51677c; --brand: #1f4e79; --on-brand: #ffffff;
-  --s1: #257de0; --s2: #f47230; --band: rgb(37 125 224 / .13); --dot: #a9b8c6;
+  --s1: #257de0; --s2: #f47230; --s3: #0d8a5f; --s4: #8e3bc0; --band: rgb(37 125 224 / .13); --dot: #a9b8c6;
   --pad: #1b2b3a; --pad-ink: #ffffff; --pad-ink-2: #b4c4d2; --lcd: #0c1620; --lcd-ink: #eaf6ff;
   --good: #006c10; --bad: #b3261e;
   --h0: #e3e9ef; --h1: #b6d5f8; --h2: #6aabf1; --h3: #2370cd; --h4: #0f4a96;
   color-scheme: light;
 }
+/* Tối theo máy, trừ khi đã bấm chọn nền sáng. Khối bên dưới là khi đã bấm chọn nền tối; sửa màu thì sửa cả hai. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
     --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
-    --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+    --s1: #338ced; --s2: #e76624; --s3: #23a566; --s4: #b86adf; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
     --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
     --good: #5fd170; --bad: #ff9b93;
     --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
+  --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
+  --s1: #338ced; --s2: #e76624; --s3: #23a566; --s4: #b86adf; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+  --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
+  --good: #5fd170; --bad: #ff9b93;
+  --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.55 "Be Vietnam Pro", system-ui, sans-serif; }
@@ -67,7 +77,7 @@ main > * { min-width: 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
 .seg button { border: 0; border-radius: 0; min-height: 34px; padding: 4px 13px; } .seg button[aria-pressed=true] { background: var(--brand); color: var(--on-brand); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
-.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; } .legend .l { width: 18px; height: 2px; } .legend .d { width: 9px; height: 9px; border-radius: 50%; } .legend .a { width: 16px; height: 10px; background: var(--band); }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; } .legend .l { width: 18px; height: 2px; } .legend .dash { background: repeating-linear-gradient(90deg, var(--s4) 0 6px, transparent 6px 10px); } .legend .d { width: 9px; height: 9px; border-radius: 50%; } .legend .a { width: 16px; height: 10px; background: var(--band); }
 svg { display: block; width: 100%; overflow: visible; } svg text { font: 12px "Be Vietnam Pro", system-ui, sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; } svg text.v { fill: var(--ink); font-weight: 600; }
 
 .tw { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th { text-align: right; font-weight: 400; font-size: 13px; color: var(--ink-2); }
@@ -91,7 +101,7 @@ dialog .stack { display: grid; gap: 16px; } dialog .stack > * { min-width: 0; } 
 .login .brand { font-size: 46px; line-height: 1; } .login .primary { background: var(--s2); border-color: var(--s2); color: #17110d; } .login .plain { color: var(--pad-ink-2); } .login .plain:hover { color: #fff; } .login .err { color: #ffb3ad; } .hand { opacity: .55; width: 74px; }
 
 @media (max-width: 800px) {
-  .me { display: none; } .two { grid-template-columns: 1fr; } main { padding: 16px 14px 50px; gap: 16px; } header.top .in { padding: 10px 14px 0; }
+  .me, .wide { display: none; } .two { grid-template-columns: 1fr; } main { padding: 16px 14px 50px; gap: 16px; } header.top .in { padding: 10px 14px 0; }
   .mat { grid-template-columns: 1fr 1fr; border-radius: 26px; } .mat .lcd { grid-column: 1 / -1; order: -1; } .mat .pad { padding: 12px 6px 6px; } .mat .pad .num { font-size: 32px; }
   .login .mat { grid-template-columns: 1fr; } .login .pad { display: none; } .panel { padding: 15px 14px; } .imp { grid-template-columns: 1fr; } dialog { padding: 18px 16px; } .facts, .notes { padding: 0 4px; }
 }

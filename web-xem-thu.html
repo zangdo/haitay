@@ -12,22 +12,32 @@
 :root {
   --page: #eaeff4; --surface: #ffffff; --sunk: #f3f6f9; --line: #d5dee7;
   --ink: #12263a; --ink-2: #51677c; --brand: #1f4e79; --on-brand: #ffffff;
-  --s1: #257de0; --s2: #f47230; --band: rgb(37 125 224 / .13); --dot: #a9b8c6;
+  --s1: #257de0; --s2: #f47230; --s3: #0d8a5f; --s4: #8e3bc0; --band: rgb(37 125 224 / .13); --dot: #a9b8c6;
   --pad: #1b2b3a; --pad-ink: #ffffff; --pad-ink-2: #b4c4d2; --lcd: #0c1620; --lcd-ink: #eaf6ff;
   --good: #006c10; --bad: #b3261e;
   --h0: #e3e9ef; --h1: #b6d5f8; --h2: #6aabf1; --h3: #2370cd; --h4: #0f4a96;
   color-scheme: light;
 }
+/* Tối theo máy, trừ khi đã bấm chọn nền sáng. Khối bên dưới là khi đã bấm chọn nền tối; sửa màu thì sửa cả hai. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
     --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
-    --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+    --s1: #338ced; --s2: #e76624; --s3: #23a566; --s4: #b86adf; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
     --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
     --good: #5fd170; --bad: #ff9b93;
     --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
+  --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
+  --s1: #338ced; --s2: #e76624; --s3: #23a566; --s4: #b86adf; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+  --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
+  --good: #5fd170; --bad: #ff9b93;
+  --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.55 "Be Vietnam Pro", system-ui, sans-serif; }
@@ -78,7 +88,7 @@ main > * { min-width: 0; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
 .seg button { border: 0; border-radius: 0; min-height: 34px; padding: 4px 13px; } .seg button[aria-pressed=true] { background: var(--brand); color: var(--on-brand); font-weight: 600; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); margin-bottom: 4px; }
-.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; } .legend .l { width: 18px; height: 2px; } .legend .d { width: 9px; height: 9px; border-radius: 50%; } .legend .a { width: 16px; height: 10px; background: var(--band); }
+.legend i { display: inline-block; vertical-align: middle; margin-right: 6px; } .legend .l { width: 18px; height: 2px; } .legend .dash { background: repeating-linear-gradient(90deg, var(--s4) 0 6px, transparent 6px 10px); } .legend .d { width: 9px; height: 9px; border-radius: 50%; } .legend .a { width: 16px; height: 10px; background: var(--band); }
 svg { display: block; width: 100%; overflow: visible; } svg text { font: 12px "Be Vietnam Pro", system-ui, sans-serif; fill: var(--ink-2); font-variant-numeric: tabular-nums; } svg text.v { fill: var(--ink); font-weight: 600; }
 
 .tw { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th { text-align: right; font-weight: 400; font-size: 13px; color: var(--ink-2); }
@@ -102,7 +112,7 @@ dialog .stack { display: grid; gap: 16px; } dialog .stack > * { min-width: 0; } 
 .login .brand { font-size: 46px; line-height: 1; } .login .primary { background: var(--s2); border-color: var(--s2); color: #17110d; } .login .plain { color: var(--pad-ink-2); } .login .plain:hover { color: #fff; } .login .err { color: #ffb3ad; } .hand { opacity: .55; width: 74px; }
 
 @media (max-width: 800px) {
-  .me { display: none; } .two { grid-template-columns: 1fr; } main { padding: 16px 14px 50px; gap: 16px; } header.top .in { padding: 10px 14px 0; }
+  .me, .wide { display: none; } .two { grid-template-columns: 1fr; } main { padding: 16px 14px 50px; gap: 16px; } header.top .in { padding: 10px 14px 0; }
   .mat { grid-template-columns: 1fr 1fr; border-radius: 26px; } .mat .lcd { grid-column: 1 / -1; order: -1; } .mat .pad { padding: 12px 6px 6px; } .mat .pad .num { font-size: 32px; }
   .login .mat { grid-template-columns: 1fr; } .login .pad { display: none; } .panel { padding: 15px 14px; } .imp { grid-template-columns: 1fr; } dialog { padding: 18px 16px; } .facts, .notes { padding: 0 4px; }
 }
@@ -163,12 +173,12 @@ window.HAITAY_CONFIG = {
 
   const byTime = (sessions) => [...sessions].sort((a, b) => a.startedAt - b.startedAt || a.solves[0]?.seq - b.solves[0]?.seq);
 
-  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao12 không vắt qua hai session, Ao100 thì có.
+  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao5 và Ao12 không vắt qua hai session, Ao100 thì có.
   function timeline(sessions) {
     const out = [];
     byTime(sessions).forEach((s, si) => {
-      const l = live(s), t = l.map(eff), r12 = rolling(t, 12);
-      l.forEach((x, i) => out.push({ ms: t[i], pen: x.pen || 0, ts: x.ts, session: s, si, inSession: i + 1, ao12: r12[i], ao100: null }));
+      const l = live(s), t = l.map(eff), r5 = rolling(t, 5), r12 = rolling(t, 12);
+      l.forEach((x, i) => out.push({ ms: t[i], pen: x.pen || 0, ts: x.ts, session: s, si, inSession: i + 1, ao5: r5[i], ao12: r12[i], ao100: null }));
     });
     const all = out.map((x) => x.ms);
     out.forEach((x, i) => { x.ao100 = i >= 99 ? ao(all.slice(i - 99, i + 1), 100) : null; });
@@ -279,7 +289,26 @@ window.HAITAY_CONFIG = {
     return s >= 60 ? `${Math.floor(s / 60)}:${two(s % 60)}.${c}` : `${s}.${c}`;
   }
 
-  root.Stats = { live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, insights, fmt };
+  // Cửa sổ các lượt mới nhất để thấy Ao hiện tại từ đâu ra: lấy total lượt cuối, trong đó n lượt cuối là phần đang tính.
+  // Ao ở đây tính nối tiếp qua các session, giống ô Phong độ. prev là Ao của đúng n lượt liền trước.
+  function recentWindow(sessions, total, n) {
+    const tl = timeline(sessions), t = tl.map((x) => x.ms), from = Math.max(0, tl.length - total), at = (i) => (i + 1 >= n ? ao(t.slice(i + 1 - n, i + 1), n) : null);
+    const points = tl.slice(from).map((p, i) => ({ ms: p.ms, pen: p.pen, ts: p.ts, ao: at(from + i), active: from + i >= tl.length - n }));
+    return { n, points, cur: at(tl.length - 1), prev: at(tl.length - 1 - n) };
+  }
+
+  // Mỗi ngày tập một dòng. Ngày lấy theo lúc bắt đầu session, giống Lịch tập. ao12 và ao100 là giá trị ở lượt cuối ngày.
+  function daily(sessions) {
+    const m = new Map();
+    timeline(sessions).forEach((p) => {
+      const k = dayKey(p.session.startedAt);
+      if (!m.has(k)) m.set(k, { day: k, ts: p.session.startedAt, t: [], ao100: null });
+      const d = m.get(k); d.t.push(p.ms); d.ao100 = p.ao100;
+    });
+    return [...m.values()].map((d) => ({ day: d.day, ts: d.ts, count: d.t.length, best: minOf(fin(d.t)), mean: mean(fin(d.t)), ao12: ao(d.t, 12), ao100: d.ao100 }));
+  }
+
+  root.Stats = { live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, recentWindow, daily, insights, fmt };
   if (typeof module !== "undefined") module.exports = root.Stats;
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
@@ -642,14 +671,14 @@ window.HAITAY_CONFIG = {
     });
   }
 
-  // Từng lượt một: chấm mờ là lượt lẻ, hai đường là Ao12 và Ao100
+  // Từng lượt một: chấm mờ là lượt lẻ, ba đường là Ao5, Ao12 và Ao100. Quá 400 lượt thì thôi vẽ Ao5 vì nó che hết hai đường kia
   function solves(el, tl) {
     draw(el, (w) => {
       const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, t = tl.map((p) => p.ms).filter(isFinite), lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
       const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây"), n = tl.length, x = (i) => (n === 1 ? w / 2 : m.l + 4 + (i / (n - 1)) * (w - m.l - m.r - 8)), cy = (v) => f.y(Math.min(v, hi + pad));
-      const line = (key, col) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || !isFinite(p[key]) || (key === "ao12" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null && isFinite(p[key])) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`; };
-      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => (isFinite(p.ms) ? `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0` : "")).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
-      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}${tl[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
+      const line = (key, col, wide = 2) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || !isFinite(p[key]) || (key !== "ao100" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null && isFinite(p[key])) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${wide}" stroke-linejoin="round"/>`; };
+      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => (isFinite(p.ms) ? `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0` : "")).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + (n <= 400 ? line("ao5", "var(--s3)", 1.4) : "") + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
+      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}${tl[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo5 ${fmt(tl[i].ao5, 1)}, Ao12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
     });
   }
 
@@ -681,7 +710,50 @@ window.HAITAY_CONFIG = {
     cal.onpointermove = (e) => { const t = e.target.dataset.t; if (t) { const r = e.target.getBoundingClientRect(); showTip(r.left + 8, r.top, t); } else hideTip(); };
     cal.onpointerleave = hideTip;
   }
-  root.Charts = { progress, solves, columns, calendar, axisSec, esc, hideTip };
+  // Các lượt mới nhất: mỗi cột một lượt, n lượt đang tính vào Ao nằm trên nền tô, đường là Ao chạy tới lượt đó
+  function recent(el, win) {
+    const p = win.points, k = p.length, ok = [...p.flatMap((q) => [q.ms, q.ao]), win.prev].filter((v) => v != null && isFinite(v));
+    if (!ok.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ.</p>`; return; }
+    draw(el, (w) => {
+      const h = 220, m = { l: 44, r: 8, t: 26, b: 26 }, f = frame(w, h, 0, Math.max(...ok) * 1.08, m, "giây"), slot = (w - m.l - m.r) / k, bw = Math.min(30, slot * 0.68), x = (i) => m.l + slot * (i + 0.5), y0 = h - m.b;
+      const cut = p.findIndex((q) => q.active), sx = m.l + slot * cut;
+      const bar = (q, i) => {
+        const X = x(i) - bw / 2;
+        if (!isFinite(q.ms)) return `<rect x="${X}" y="${m.t + 6}" width="${bw}" height="${y0 - m.t - 6}" rx="4" fill="none" stroke="var(--bad)" stroke-dasharray="3 3"/>` + (bw >= 11 ? `<text transform="translate(${x(i) + 4},${y0 - 8}) rotate(-90)" style="fill:var(--bad)">DNF</text>` : "");
+        const a = f.y(q.ms), r = Math.min(4, bw / 2);
+        return `<path d="M${X},${y0}V${a + r}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}V${y0}z" fill="${q.active ? "var(--s1)" : "var(--dot)"}"/>`;
+      };
+      let d = "", on = false;
+      p.forEach((q, i) => { const good = q.ao != null && isFinite(q.ao); if (good) d += `${on ? "L" : "M"}${x(i).toFixed(1)},${f.y(q.ao).toFixed(1)}`; on = good; });
+      const one = /^M[^L]+$/.test(d) && p[k - 1].ao != null && isFinite(p[k - 1].ao) ? `<circle cx="${x(k - 1)}" cy="${f.y(p[k - 1].ao)}" r="4" fill="var(--s2)"/>` : "";
+      el.innerHTML = svg(w, h, `Ao${win.n} hiện tại ${fmt(win.cur, 1)}, tính từ ${Math.min(win.n, k)} lượt mới nhất`,
+        `<rect x="${sx}" y="${m.t}" width="${w - m.r - sx}" height="${y0 - m.t}" fill="var(--band)"/>` + f.g + p.map(bar).join("") + cross(h, m) +
+        `<path d="${d}" fill="none" stroke="var(--surface)" stroke-width="5" stroke-linejoin="round" opacity=".85"/><path d="${d}" fill="none" stroke="var(--s2)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` + one +
+        xLabels(k, x, w, h, m, (i) => (i === k - 1 ? "Mới nhất" : `−${k - 1 - i}`)));
+      hover(el, w, h, m, p.map((_, i) => x(i)), (i) => `${root.App.when(p[i].ts)}\nLượt này ${fmt(p[i].ms)}${p[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo${win.n} tới lượt này ${fmt(p[i].ao, 1)}`);
+    });
+  }
+
+  // Mỗi ngày tập một điểm. Thời gian ở khung trên, số lượt ở khung dưới, chung trục ngày nhưng mỗi khung một thước đo riêng.
+  function daily(el, days) {
+    const ok = days.flatMap((d) => [d.best, d.mean, d.ao12, d.ao100]).filter((v) => v != null && isFinite(v));
+    if (!ok.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ.</p>`; return; }
+    draw(el, (w) => {
+      const h = 370, m = { l: 44, r: 14, t: 26, b: 128 }, lo = Math.min(...ok), hi = Math.max(...ok), pad = (hi - lo) * 0.08 || 500, f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây");
+      const n = days.length, iw = w - m.l - m.r, slot = iw / n, x = (i) => m.l + slot * (i + 0.5), y0 = h - 28, H = 62, top = Math.max(...days.map((d) => d.count)), bw = Math.min(24, Math.max(1.5, slot - 2));
+      const line = (key, col, more = "") => { let d = "", on = false; days.forEach((q, i) => { const v = q[key], good = v != null && isFinite(v); if (good) d += `${on ? "L" : "M"}${x(i).toFixed(1)},${f.y(v).toFixed(1)}h0`; on = good; }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" ${more}/>`; };
+      const cols = days.map((d, i) => { const b = Math.max(2, (d.count / top) * H), r = Math.min(4, bw / 2, b), X = x(i) - bw / 2; return `<path d="M${X},${y0}v${-(b - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${b - r}z" fill="var(--dot)"/>`; }).join("");
+      el.innerHTML = svg(w, h, `Thời gian giải và số lượt theo ${n} ngày tập`, f.g +
+        `<text x="${m.l - 8}" y="${y0 - H - 10}" text-anchor="end">lượt</text>` + [0, top].map((v) => `<line x1="${m.l}" x2="${w - m.r}" y1="${y0 - (v / top) * H}" y2="${y0 - (v / top) * H}" stroke="var(--line)"/><text x="${m.l - 8}" y="${y0 - (v / top) * H + 4}" text-anchor="end">${v}</text>`).join("") + cols +
+        `<line class="cross" y1="${m.t}" y2="${y0}" stroke="var(--ink-2)" style="opacity:0"/>` +
+        line("ao100", "var(--s4)", 'stroke-dasharray="6 4"') + line("ao12", "var(--s3)") + line("mean", "var(--s1)") +
+        days.map((d, i) => (d.best == null ? "" : `<circle cx="${x(i)}" cy="${f.y(d.best)}" r="${n > 45 ? 3 : 4}" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/>`)).join("") +
+        xLabels(n, x, w, h, m, (i) => dm(days[i].ts)));
+      hover(el, w, h, m, days.map((_, i) => x(i)), (i) => { const d = days[i]; return `Ngày ${d.day.split("-").reverse().join("/")}, ${d.count} lượt\nTrung bình ${fmt(d.mean, 1)}, nhanh nhất ${fmt(d.best)}\nCuối ngày: Ao12 ${fmt(d.ao12, 1)}, Ao100 ${fmt(d.ao100, 1)}`; });
+    });
+  }
+
+  root.Charts = { progress, solves, columns, calendar, recent, daily, axisSec, esc, hideTip };
 })(window);
 </script>
 <script>
@@ -694,6 +766,10 @@ window.HAITAY_CONFIG = {
   const span = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ ${m % 60} phút`; };
   const vi = String, sticker = (t) => (t ? `<span class="sticker" style="background:${esc(t.color)}"></span>` : `<span class="sticker none"></span>`);
   const inTopic = (id) => data.sessions.filter((s) => (s.topicId || NONE) === id);
+  // Sáng hay tối: mặc định theo máy, bấm nút thì nhớ lựa chọn trong trình duyệt này.
+  const html = document.documentElement, dark = () => (html.dataset.theme ? html.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  try { const t = localStorage.getItem("haitay-theme"); if (t === "light" || t === "dark") html.dataset.theme = t; } catch (e) {}
+  function toggleTheme(b) { const t = dark() ? "light" : "dark"; html.dataset.theme = t; b.textContent = t === "dark" ? "Nền sáng" : "Nền tối"; try { localStorage.setItem("haitay-theme", t); } catch (e) {} }
   function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 5000); }
   async function attempt(fn) { try { return await fn(); } catch (e) { toast(e.message); throw e; } }
   async function reload() { data = await store.load(); if (view !== NONE && !data.topics.some((t) => t.id === view)) view = data.topics[0] ? data.topics[0].id : NONE; render(); }
@@ -729,12 +805,13 @@ window.HAITAY_CONFIG = {
     C.hideTip();
     const loose = inTopic(NONE).length;
     $("#app").innerHTML = `<header class="top"><div class="in"><div class="row"><span class="brand grow">Haitay</span>
-        <button class="primary" id="pull">Cập nhật từ thiết bị</button><span class="muted small me">${esc(me)}</span><button class="plain" id="out">Đăng xuất</button></div>
+        <button class="primary" id="pull" aria-label="Cập nhật từ thiết bị">Cập nhật<span class="wide">&nbsp;từ thiết bị</span></button><span class="muted small me">${esc(me)}</span><button class="plain" id="theme">${dark() ? "Nền sáng" : "Nền tối"}</button><button class="plain" id="out">Đăng xuất</button></div>
         <nav aria-label="Chủ đề">${data.topics.map((t) => `<button data-v="${t.id}" ${view === t.id ? 'aria-current="page"' : ""}>${sticker(t)}${esc(t.name)}</button>`).join("")}
         ${loose || view === NONE ? `<button data-v="${NONE}" ${view === NONE ? 'aria-current="page"' : ""}>${sticker()}Chưa phân loại (${loose})</button>` : ""}
         <button id="add">+ Chủ đề mới</button></nav></div></header><main></main>`;
     document.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { view = b.dataset.v; more = false; render(); }; });
     $("#add").onclick = async () => { const n = await ask("Chủ đề mới", "Ví dụ: 5x5, Megaminx, 3x3 một tay", "", "Tạo chủ đề"); if (n) await attempt(async () => { view = (await store.addTopic(n)).id; await reload(); }); };
+    $("#theme").onclick = (e) => toggleTheme(e.currentTarget);
     $("#out").onclick = async () => { await store.signOut(); login(); };
     $("#pull").onclick = importFlow;
     view === NONE ? loosePage($("main")) : topicPage($("main"), data.topics.find((t) => t.id === view));
@@ -757,6 +834,14 @@ window.HAITAY_CONFIG = {
     }
     const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.ms));
     const timed = rows.filter((r) => r.mean != null), diff = a.formBefore == null ? null : a.form - a.formBefore;
+    const wins = [S.recentWindow(list, 10, 5), S.recentWindow(list, 20, 12)], days = S.daily(list);
+    const versus = (q) => {
+      if (q.cur == null) return `Cần ít nhất ${q.n} lượt.`;
+      if (q.prev == null) return `Cần ${2 * q.n} lượt để so với trước đó.`;
+      if (!isFinite(q.cur) || !isFinite(q.prev)) return "Nhiều lượt DNF quá nên chưa so được.";
+      const d = q.cur - q.prev;
+      return Math.abs(d) < 10 ? `Ngang với ${q.n} lượt trước đó.` : `${d < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(d), 1)} giây so với ${q.n} lượt trước đó (${fmt(q.prev, 1)}).`;
+    };
     main.innerHTML = head + `
       <section class="mat" aria-label="Tóm tắt">
         <div class="pad"><span class="lab">Lượt nhanh nhất</span><span class="num">${fmt(a.best)}</span></div>
@@ -768,7 +853,11 @@ window.HAITAY_CONFIG = {
       ${notes.length ? `<ul class="notes" aria-label="Nhận xét">${notes.map((n) => `<li class="${n.kind}"><b aria-hidden="true">${{ good: "▼", bad: "▲", flat: "=", tip: "!" }[n.kind]}</b><span>${n.text}</span></li>`).join("")}</ul>` : ""}
       <section class="panel"><div class="head"><div><h2>Tiến bộ</h2><p class="muted small">${mode === "session" ? "Mỗi điểm là một session. Bấm vào để xem từng lượt." : "Mỗi chấm mờ là một lượt giải."} Càng thấp càng nhanh.</p></div>
         <div class="seg" role="group" aria-label="Cách xem">${[["session", "Theo session"], ["solve", "Theo lượt"]].map(([k, n]) => `<button data-m="${k}" aria-pressed="${mode === k}">${n}</button>`).join("")}</div></div>
-        <div class="legend">${mode === "session" ? `<span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="a"></i>Một nửa số lượt nằm trong dải này</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span>` : `<span><i class="d" style="background:var(--dot)"></i>Từng lượt</span><span><i class="l" style="background:var(--s1)"></i>Ao12</span><span><i class="l" style="background:var(--s2)"></i>Ao100</span>`}</div><div id="c1"></div></section>
+        <div class="legend">${mode === "session" ? `<span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="a"></i>Một nửa số lượt nằm trong dải này</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span>` : `<span><i class="d" style="background:var(--dot)"></i>Từng lượt</span>${tl.length <= 400 ? `<span><i class="l" style="background:var(--s3)"></i>Ao5</span>` : ""}<span><i class="l" style="background:var(--s1)"></i>Ao12</span><span><i class="l" style="background:var(--s2)"></i>Ao100</span>`}</div><div id="c1"></div></section>
+      <div class="two">${wins.map((q) => `<section class="panel"><div class="head"><div><h2>Ao${q.n} mới nhất: <span class="num">${fmt(q.cur, 1)}</span></h2><p class="muted small">${versus(q)}</p></div></div>
+        <div class="legend"><span><i class="a"></i>${q.n} lượt đang tính</span><span><i class="l" style="background:var(--s2)"></i>Ao${q.n} tới từng lượt</span></div><div id="w${q.n}"></div></section>`).join("")}</div>
+      <section class="panel"><div class="head"><div><h2>Xu hướng theo ngày</h2><p class="muted small">Chỉ tính những ngày có tập. Cột bên dưới là số lượt hôm đó.</p></div></div>
+        <div class="legend"><span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span><span><i class="l" style="background:var(--s3)"></i>Ao12 cuối ngày</span>${days.some((d) => d.ao100 != null) ? `<span><i class="l dash"></i>Ao100 cuối ngày</span>` : ""}</div><div id="cd1"></div></section>
       <div class="two"><section class="panel"><div class="head"><div><h2>Thường giải mất bao lâu</h2><p class="muted small">Số lượt rơi vào mỗi khoảng thời gian</p></div></div><div id="c2"></div></section>
         <section class="panel"><div class="head"><div><h2>Nhịp trong một session</h2><p class="muted small">Lượt thứ mấy thì nhanh hay chậm hơn trung bình của chính session đó</p></div></div><div id="c3"></div></section></div>
       <div class="two"><section class="panel"><div class="head"><h2>Các lần phá kỷ lục</h2></div><ul class="pb">${[...rec.single].reverse().slice(0, 6).map((r) => `<li><span class="num">${fmt(r.ms)}</span><span class="muted small">${when(r.ts)}</span><span class="small">${r.by == null ? "lượt đầu tiên" : `nhanh hơn ${fmt(r.by)}`}</span></li>`).join("")}</ul></section>
@@ -778,6 +867,7 @@ window.HAITAY_CONFIG = {
     main.querySelectorAll("[data-m]").forEach((b) => { b.onclick = () => { mode = b.dataset.m; render(); }; });
     if (!timed.length) $("#c1").innerHTML = `<p class="muted">Mọi lượt đều là DNF nên chưa vẽ được.</p>`;
     else if (mode === "session") C.progress($("#c1"), timed, (i) => detail(timed[i].id)); else C.solves($("#c1"), tl);
+    wins.forEach((q) => C.recent($(`#w${q.n}`), q)); C.daily($("#cd1"), days);
     C.columns($("#c2"), hist.bins.map((b) => ({ v: b.count, x: C.axisSec(b.from) + (b.open ? "+" : ""), text: vi(b.count), b })), { label: "Phân bố thời gian giải", tipText: (i) => { const b = hist.bins[i]; return `${b.open ? `Từ ${C.axisSec(b.from)} giây trở lên` : `${C.axisSec(b.from)} đến ${C.axisSec(b.to)} giây`}\n${b.count} lượt (${Math.round((b.count / a.solves) * 100)} %)`; } });
     if (ws.length >= 2) C.columns($("#c3"), ws.map((g) => ({ v: g.diff, x: g.label, text: `${g.diff > 0 ? "+" : "−"}${(Math.abs(g.diff) / 1000).toFixed(2)}`, always: true })), { label: "Chênh lệch so với trung bình session, theo vị trí lượt", every: 1, colorOf: (b) => (b.v > 0 ? "var(--s2)" : "var(--s1)"), tipText: (i) => `Lượt ${ws[i].label}: ${ws[i].diff > 0 ? "chậm" : "nhanh"} hơn ${(Math.abs(ws[i].diff) / 1000).toFixed(2)} giây\nTính từ ${ws[i].sessions} session` });
     else $("#c3").innerHTML = `<p class="muted">Cần ít nhất 3 session có từ 12 lượt trở lên.</p>`;

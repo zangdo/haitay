@@ -38,12 +38,12 @@
 
   const byTime = (sessions) => [...sessions].sort((a, b) => a.startedAt - b.startedAt || a.solves[0]?.seq - b.solves[0]?.seq);
 
-  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao12 không vắt qua hai session, Ao100 thì có.
+  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao5 và Ao12 không vắt qua hai session, Ao100 thì có.
   function timeline(sessions) {
     const out = [];
     byTime(sessions).forEach((s, si) => {
-      const l = live(s), t = l.map(eff), r12 = rolling(t, 12);
-      l.forEach((x, i) => out.push({ ms: t[i], pen: x.pen || 0, ts: x.ts, session: s, si, inSession: i + 1, ao12: r12[i], ao100: null }));
+      const l = live(s), t = l.map(eff), r5 = rolling(t, 5), r12 = rolling(t, 12);
+      l.forEach((x, i) => out.push({ ms: t[i], pen: x.pen || 0, ts: x.ts, session: s, si, inSession: i + 1, ao5: r5[i], ao12: r12[i], ao100: null }));
     });
     const all = out.map((x) => x.ms);
     out.forEach((x, i) => { x.ao100 = i >= 99 ? ao(all.slice(i - 99, i + 1), 100) : null; });
@@ -154,6 +154,25 @@
     return s >= 60 ? `${Math.floor(s / 60)}:${two(s % 60)}.${c}` : `${s}.${c}`;
   }
 
-  root.Stats = { live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, insights, fmt };
+  // Cửa sổ các lượt mới nhất để thấy Ao hiện tại từ đâu ra: lấy total lượt cuối, trong đó n lượt cuối là phần đang tính.
+  // Ao ở đây tính nối tiếp qua các session, giống ô Phong độ. prev là Ao của đúng n lượt liền trước.
+  function recentWindow(sessions, total, n) {
+    const tl = timeline(sessions), t = tl.map((x) => x.ms), from = Math.max(0, tl.length - total), at = (i) => (i + 1 >= n ? ao(t.slice(i + 1 - n, i + 1), n) : null);
+    const points = tl.slice(from).map((p, i) => ({ ms: p.ms, pen: p.pen, ts: p.ts, ao: at(from + i), active: from + i >= tl.length - n }));
+    return { n, points, cur: at(tl.length - 1), prev: at(tl.length - 1 - n) };
+  }
+
+  // Mỗi ngày tập một dòng. Ngày lấy theo lúc bắt đầu session, giống Lịch tập. ao12 và ao100 là giá trị ở lượt cuối ngày.
+  function daily(sessions) {
+    const m = new Map();
+    timeline(sessions).forEach((p) => {
+      const k = dayKey(p.session.startedAt);
+      if (!m.has(k)) m.set(k, { day: k, ts: p.session.startedAt, t: [], ao100: null });
+      const d = m.get(k); d.t.push(p.ms); d.ao100 = p.ao100;
+    });
+    return [...m.values()].map((d) => ({ day: d.day, ts: d.ts, count: d.t.length, best: minOf(fin(d.t)), mean: mean(fin(d.t)), ao12: ao(d.t, 12), ao100: d.ao100 }));
+  }
+
+  root.Stats = { live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, recentWindow, daily, insights, fmt };
   if (typeof module !== "undefined") module.exports = root.Stats;
 })(typeof window !== "undefined" ? window : globalThis);
