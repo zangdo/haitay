@@ -27,8 +27,10 @@ create table if not exists solves (
   time_ms    integer not null check (time_ms >= 0),
   ts         bigint not null,
   deleted    boolean not null default false,
+  penalty    smallint not null default 0 check (penalty in (0, 1, 2)),
   primary key (user_id, device_id, seq)                   -- gửi lại cũng không tạo bản trùng
 );
+alter table solves add column if not exists penalty smallint not null default 0 check (penalty in (0, 1, 2));
 create index if not exists solves_by_session on solves (session_id, seq);
 
 -- Mỗi người chỉ thấy và sửa được dữ liệu của mình.
@@ -60,10 +62,13 @@ begin
     select id into strict sid from sessions
      where user_id = auth.uid() and device_id = s->>'device_id' and first_seq = (s->>'first_seq')::bigint;
 
-    insert into solves (device_id, seq, session_id, time_ms, ts, deleted)
-    select s->>'device_id', (x->>0)::bigint, sid, (x->>1)::integer, (x->>2)::bigint, (x->>3)::boolean
+    insert into solves (device_id, seq, session_id, time_ms, ts, deleted, penalty)
+    select s->>'device_id', (x->>0)::bigint, sid, (x->>1)::integer, (x->>2)::bigint, (x->>3)::boolean,
+           coalesce((x->>4)::smallint, 0)
       from jsonb_array_elements(s->'solves') x
-    on conflict (user_id, device_id, seq) do nothing;
+    on conflict (user_id, device_id, seq) do update
+      set deleted = excluded.deleted,
+          penalty = excluded.penalty;
     get diagnostics n = row_count;
     added := added + n;
   end loop;

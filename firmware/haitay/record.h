@@ -7,6 +7,8 @@
 #include <string.h>
 
 const uint8_t REC_SIZE = 16;
+const uint8_t PEN_MASK = 0b11;        // 0 = OK, 1 = +2, 2 = DNF
+const uint8_t PEN_OK = 0, PEN_PLUS2 = 1, PEN_DNF = 2;
 const uint8_t F_TIME_UNSET = 1 << 2;  // ts = (boot_id << 20) | số giây từ lúc bật máy
 const uint8_t F_DELETED = 1 << 3;
 const uint8_t F_EDIT = 1 << 4;

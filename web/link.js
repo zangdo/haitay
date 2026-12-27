@@ -3,8 +3,8 @@
 // Trình tự: kết nối -> đọc thông tin -> đặt giờ -> SYNC -> nhận các bản ghi -> kiểm đủ
 //           -> người dùng chọn chủ đề -> cloud lưu XONG -> ACK(seq cuối) -> thiết bị mới được xóa.
 (function (root) {
-  const F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
-  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3 };
+  const PEN_MASK = 3, F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
+  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3, WIPE: 4 };
   const UUID = (n) => `4a17a100-7e1d-4c0b-9b52-00000000000${n}`;
 
   function crc16(b, n) {
@@ -24,7 +24,7 @@
     const solves = new Map(), sessions = [];
     let cur = null;
     for (const r of recs) {
-      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) t.del = !!(r.flags & F_DEL); continue; }
+      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) { t.del = !!(r.flags & F_DEL); t.pen = r.flags & PEN_MASK; } continue; }
       let ts = r.ts, known = true;
       if (r.flags & F_UNSET) {
         const boot = r.ts >>> 20, up = r.ts & 0xfffff;
@@ -32,7 +32,7 @@
         ts = known ? now - (info.uptime - up) : null;
       }
       if (!cur || cur.no !== r.session) { cur = { no: r.session, deviceId: info.deviceId, firstSeq: r.seq, solves: [], estimated: false }; sessions.push(cur); }
-      const s = { seq: r.seq, ms: r.ms, ts, del: false };
+      const s = { seq: r.seq, ms: r.ms, ts, del: false, pen: r.flags & PEN_MASK };
       if (!known) cur.estimated = true;
       solves.set(r.seq, s); cur.solves.push(s);
     }
@@ -54,9 +54,12 @@
       if (this.bad || this.recs.length !== count) this.no(new Error(`Nhận thiếu dữ liệu (${this.recs.length}/${count}). Thử lại nhé, máy vẫn giữ nguyên.`));
       else this.ok({ records: this.recs, last });
     }
-    frame(b) {  // khung Bluetooth: 0x10 n [n bản ghi] | 0x11 seq_cuối(u32) số_bản_ghi(u32)
+    frame(b) {  // khung Bluetooth: 0x10 n [n bản ghi] | 0x11 seq_cuối(u32) [số_bản_ghi(u32)] | 0x12 wipe_ok(u8)
       if (b[0] === 0x10) for (let i = 0; i < b[1]; i++) this.record(b.slice(2 + 16 * i, 18 + 16 * i));
-      else if (b[0] === 0x11) { const v = new DataView(b.buffer, b.byteOffset); this.end(v.getUint32(1, true), v.getUint32(5, true)); }
+      else if (b[0] === 0x11) {
+        const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        this.end(v.getUint32(1, true), b.byteLength >= 9 ? v.getUint32(5, true) : this.recs.length);
+      } else if (b[0] === 0x12 && this.onwipe) this.onwipe(b[1] === 1);
     }
   }
   const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
@@ -83,6 +86,7 @@
     }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { await this.cmd(CMD.ACK, seq); }
+    async wipe() { await this.cmd(CMD.WIPE, 0); return true; }
     async close() { try { this.dev.gatt.disconnect(); } catch (e) {} }
   }
 
@@ -118,9 +122,10 @@
     expect(prefix) { return withTimeout(new Promise((ok) => this.waiters.push({ prefix, ok })), 4000, "Thiết bị không trả lời. Kiểm tra lại cáp và đúng cổng chưa."); }
     async send(s) { const w = this.port.writable.getWriter(); await w.write(new TextEncoder().encode(s + "\n")); w.releaseLock(); }
     async info() { const p = this.expect("INFO "); await this.send("INFO"); return parseInfo((await p).slice(5)); }
-    async cmd(op, arg = 0) { await this.send({ 1: "SYNC", 2: "ACK " + arg, 3: "TIME " + arg }[op]); }
+    async cmd(op, arg = 0) { await this.send({ 1: "SYNC", 2: "ACK " + arg, 3: "TIME " + arg, 4: "WIPE" }[op]); }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { const p = this.expect("ACKED "); await this.cmd(CMD.ACK, seq); await p; }
+    async wipe() { const p = this.expect("WIPE"); await this.cmd(CMD.WIPE); const l = await p; if (l.startsWith("WIPE_REFUSED")) throw new Error("Máy vẫn còn lượt chưa đồng bộ nên không xóa."); return true; }
     async close() { try { await this.reader.cancel(); await this.port.close(); } catch (e) {} }
   }
 
@@ -131,7 +136,7 @@
     link.inbox = new Inbox(); link.inbox.onprogress = onprogress;
     await link.cmd(CMD.SYNC);
     const { records, last } = await withTimeout(link.inbox.done, 60000, "Đang nhận thì đứt. Máy vẫn giữ nguyên dữ liệu, thử lại nhé.");
-    return { info, last, sessions: toSessions(records, info, now) };
+    return { info, last, hasRecords: records.length > 0, sessions: toSessions(records, info, now) };
   }
 
   // Thiết bị giả cho chế độ dùng thử: ba session chưa cập nhật.
@@ -140,16 +145,17 @@
     async connect() {}
     async close() {}
     async ack() { DemoLink.used = true; }
+    async wipe() { DemoLink.used = true; DemoLink.wiped = true; return true; }
     async pull(onprogress) {
-      if (DemoLink.used) return { info: { deviceId: "HT-DEMO" }, last: 0, sessions: [] };
+      if (DemoLink.used) return { info: { deviceId: "HT-DEMO" }, last: 0, hasRecords: false, sessions: [] };
       const now = Math.floor(Date.now() / 1000), mk = (no, ago, n, avg, from) => {
         const solves = []; let ts = now - ago;
-        for (let i = 0; i < n; i++) { const ms = Math.round(avg * (0.88 + 0.3 * Math.random() ** 1.6 + (i < 3 ? 0.05 : 0))); solves.push({ seq: from + i, ms, ts, del: false }); ts += Math.round(ms / 1000) + 25; }
+        for (let i = 0; i < n; i++) { const ms = Math.round(avg * (0.88 + 0.3 * Math.random() ** 1.6 + (i < 3 ? 0.05 : 0))); solves.push({ seq: from + i, ms, ts, del: false, pen: 0 }); ts += Math.round(ms / 1000) + 25; }
         return { no, deviceId: "HT-DEMO", firstSeq: from, startedAt: solves[0].ts, estimated: false, solves };
       };
       const sessions = [mk(1, 11000, 32, 17600, 90001), mk(2, 6400, 12, 61500, 90033), mk(3, 3000, 20, 7300, 90045)];
       for (let i = 1; i <= 8; i++) { await new Promise((r) => setTimeout(r, 90)); onprogress && onprogress(i * 8); }
-      return { info: { deviceId: "HT-DEMO" }, last: 90064, sessions };
+      return { info: { deviceId: "HT-DEMO" }, last: 90064, hasRecords: true, sessions };
     }
   }
 

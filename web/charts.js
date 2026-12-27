@@ -63,14 +63,17 @@
     });
   }
 
-  // Từng lượt một: chấm mờ là lượt lẻ, hai đường là Ao12 và Ao100
+  // Từng lượt một: chấm mờ là lượt lẻ, ba đường là Ao5, Ao12 và Ao100 (F8)
   function solves(el, tl) {
     draw(el, (w) => {
-      const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, t = tl.map((p) => p.ms), lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
+      const t = tl.map((p) => (p.eff != null ? p.eff : p.ms)).filter(isFinite);
+      if (!t.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ biểu đồ.</p>`; return; }
+      const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
       const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây"), n = tl.length, x = (i) => (n === 1 ? w / 2 : m.l + 4 + (i / (n - 1)) * (w - m.l - m.r - 8)), cy = (v) => f.y(Math.min(v, hi + pad));
-      const line = (key, col) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || (key === "ao12" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`; };
-      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0`).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
-      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}\nAo12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
+      const line = (key, col, sw = 2) => { let d = "", on = false; tl.forEach((p, i) => { const v = p[key]; if (v == null || !isFinite(v) || ((key === "ao5" || key === "ao12") && i && tl[i - 1].si !== p.si)) on = false; if (v != null && isFinite(v)) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(v).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round"/>`; };
+      const dots = tl.map((p, i) => { const v = p.eff != null ? p.eff : p.ms; return isFinite(v) ? `M${x(i).toFixed(1)},${cy(v).toFixed(1)}h0` : ""; }).join("");
+      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${dots}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao5", "#009b48", 1.5) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
+      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].eff != null ? tl[i].eff : tl[i].ms)}${tl[i].pen === 1 ? " (+2)" : ""}\nAo5 ${fmt(tl[i].ao5, 1)}, Ao12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
     });
   }
 
