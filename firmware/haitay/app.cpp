@@ -52,6 +52,7 @@ uint8_t session = 1;
 uint32_t sessionStart = 0;     // giờ của lượt đầu session, 0 = chưa có lượt nào hoặc chưa biết giờ
 uint32_t unsentSolves = 0;
 uint32_t lastSeq = 0, lastMs = NO_TIME;
+uint8_t lastPen = PEN_OK;
 bool lastDropped = false, saveFailed = false;
 uint32_t messageUntil = 0;
 char message[24] = "";
@@ -153,7 +154,7 @@ void loadSession() {  // dựng lại session đang dở sau khi bật máy
   Record r;
   for (uint32_t s = solveLog.lastAck + 1; s <= solveLog.head; s++) {
     if (!solveLog.get(s, r)) continue;
-    if (r.flags & F_EDIT) { stats.setDeleted(r.timeMs, r.flags & F_DELETED); continue; }
+    if (r.flags & F_EDIT) { stats.set(r.timeMs, r.flags & F_DELETED, r.flags & PEN_MASK); continue; }
     unsentSolves++;
     if (r.session != session) continue;
     if (stats.count() == 0 && !sessionStart && !(r.flags & F_TIME_UNSET)) sessionStart = r.ts;
@@ -170,6 +171,7 @@ void newSession(bool force) {
   sessionStart = 0;
   lastSeq = 0;
   lastMs = NO_TIME;
+  lastPen = PEN_OK;
   lastDropped = false;
   core.toIdle();
 }
@@ -178,6 +180,7 @@ void saveSolve(uint32_t ms) {
   uint8_t flags = 0;
   uint32_t ts = stamp(flags), seq = solveLog.append(ms, ts, session, flags);
   lastMs = ms;
+  lastPen = PEN_OK;
   lastDropped = false;
   lastSeq = seq;
   saveFailed = seq == 0;
@@ -188,14 +191,19 @@ void saveSolve(uint32_t ms) {
   Serial.printf("# solve seq=%lu ms=%lu session=%u\n", (unsigned long)seq, (unsigned long)ms, session);
 }
 
-void toggleDiscard() {  // bỏ lượt vừa giải, bấm lần nữa thì lấy lại
-  if ((core.state != STOPPED && core.state != IDLE) || !lastSeq) return;  // lỡ chạm pad rồi nhấc ra vẫn bỏ được
-  uint8_t flags = F_EDIT | (lastDropped ? 0 : F_DELETED);
+// Sửa lượt vừa giải: ghi thêm một bản ghi sửa mang đủ cả hai dấu (bỏ hay không, phạt gì), bản sau cùng là bản đúng.
+void editLast(bool drop, uint8_t pen) {
+  if ((core.state != STOPPED && core.state != IDLE) || !lastSeq) return;  // lỡ chạm pad rồi nhấc ra vẫn sửa được
+  uint8_t flags = F_EDIT | (drop ? F_DELETED : 0) | pen;
   uint32_t ts = stamp(flags);
   if (!solveLog.append(lastSeq, ts, session, flags)) { say("Loi ghi flash"); return; }
-  lastDropped = !lastDropped;
-  stats.setDeleted(lastSeq, lastDropped);
+  lastDropped = drop;
+  lastPen = pen;
+  stats.set(lastSeq, drop, pen);
+  Serial.printf("# sua seq=%lu bo=%d phat=%u\n", (unsigned long)lastSeq, drop, pen);
 }
+void toggleDiscard() { editLast(!lastDropped, lastPen); }                    // bỏ lượt vừa giải, bấm lần nữa thì lấy lại
+void cyclePenalty() { if (!lastDropped) editLast(false, (lastPen + 1) % 3); }  // không phạt -> +2 -> DNF -> không phạt
 
 // ---------------------------------------------------------------- giao thức đồng bộ (chung cho Bluetooth và USB)
 // Info (JSON) -> TIME -> SYNC -> các bản ghi -> END(seq cuối, số bản ghi) -> ACK(seq cuối)
@@ -460,6 +468,7 @@ void drawBig(const char *text, uint16_t color) {  // số to, canh giữa, tự 
 
 void fmtMs(char *b, size_t n, uint32_t ms) {
   if (ms == NO_TIME) { strlcpy(b, "-", n); return; }
+  if (ms == DNF_TIME) { strlcpy(b, "DNF", n); return; }
   uint32_t cs = ms / 10, s = cs / 100;
   if (s >= 3600) snprintf(b, n, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)(s / 60 % 60), (unsigned long)(s % 60));
   else if (s >= 60) snprintf(b, n, "%lu:%02lu.%02lu", (unsigned long)(s / 60), (unsigned long)(s % 60), (unsigned long)(cs % 100));
@@ -500,8 +509,10 @@ void drawScreen() {
   draw(fSub, t, ready ? ILI9341_GREEN : GREY);
 
   bool full = solveLog.full();
-  fmtMs(v, sizeof v, ready || lastMs == NO_TIME ? 0 : lastMs);
-  drawBig(v, ready ? ILI9341_GREEN : arming ? ILI9341_YELLOW : saveFailed || lastDropped ? ILI9341_RED : core.state == STOPPED ? ILI9341_CYAN : WHITE);
+  bool shown = !ready && lastMs != NO_TIME;
+  fmtMs(v, sizeof v, shown ? penalized(lastMs, lastPen) : 0);
+  if (shown && lastPen == PEN_PLUS2) strlcat(v, "+", sizeof v);  // dấu + là đã cộng 2 giây phạt
+  drawBig(v, ready ? ILI9341_GREEN : arming ? ILI9341_YELLOW : saveFailed || lastDropped || lastPen == PEN_DNF ? ILI9341_RED : lastPen == PEN_PLUS2 ? ILI9341_ORANGE : core.state == STOPPED ? ILI9341_CYAN : WHITE);
   const struct { const char *name; uint32_t ms; } rows[4] = {{"Ao5  ", stats.average(5)}, {"Ao12 ", stats.average(12)}, {"Ao100", stats.average(100)}, {"Best ", stats.best()}};
   for (int i = 0; i < 4; i++) {
     fmtMs(v, sizeof v, rows[i].ms);
@@ -514,6 +525,8 @@ void drawScreen() {
   else if (saveFailed) draw(fRow[4], "LUU LOI", ILI9341_RED);
   else if ((int32_t)(messageUntil - millis()) > 0) draw(fRow[4], message, ILI9341_CYAN);
   else if (lastDropped) draw(fRow[4], "Da bo luot nay", ILI9341_RED);
+  else if (lastPen == PEN_PLUS2) draw(fRow[4], "Phat +2 giay", ILI9341_ORANGE);
+  else if (lastPen == PEN_DNF) draw(fRow[4], "Phat DNF", ILI9341_RED);
   else { snprintf(t, sizeof t, "Chua gui: %lu", (unsigned long)unsentSolves); draw(fRow[4], t, GREY); }
 }
 
@@ -529,7 +542,7 @@ struct Button {
     since = millis();
     return d;
   }
-} btnDiscard = {PIN_DISCARD, false, 0}, btnSession = {PIN_SESSION, false, 0}, btnSync = {PIN_SYNC, false, 0}, btnBoot = {PIN_BOOT, false, 0};
+} btnDiscard = {PIN_DISCARD, false, 0}, btnSession = {PIN_SESSION, false, 0}, btnSync = {PIN_SYNC, false, 0}, btnBoot = {PIN_BOOT, false, 0}, btnPenalty = {PIN_PENALTY, false, 0};
 
 // ---------------------------------------------------------------- tự dò dây màn hình
 // Giữ BOOT 3 giây để chạy. Đèn xanh chớp mỗi lần thử. Máy lần lượt giả sử 5 dây tín hiệu bị cắm lẫn nhau theo mọi cách
@@ -590,7 +603,7 @@ void screenTest() {
 // ----------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
-  for (uint8_t p : {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_BOOT}) pinMode(p, INPUT_PULLUP);
+  for (uint8_t p : {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_PENALTY, PIN_BOOT}) pinMode(p, INPUT_PULLUP);
   if (PIN_LED >= 0) pinMode(PIN_LED, OUTPUT);
 
   tftStart();
@@ -658,9 +671,10 @@ void loop() {
 
   // 2. Nút, lệnh, đồng bộ. Lúc đang giữ tay hay đang giải thì không làm gì khác.
   bool calm = core.state == IDLE || core.state == STOPPED;
-  bool bD = btnDiscard.pressed(), bS = btnSession.pressed(), bY = btnSync.pressed(), bB = btnBoot.pressed();
+  bool bD = btnDiscard.pressed(), bS = btnSession.pressed(), bY = btnSync.pressed(), bB = btnBoot.pressed(), bP = btnPenalty.pressed();
   if (calm) {
     if (bD && !syncMode) toggleDiscard();
+    if (bP && !syncMode) cyclePenalty();
     if (bS && !syncMode) newSession(false);
     if (bY || bB) { if (syncMode) stopSync(); else startSync(); }
     readSerial();
@@ -687,8 +701,8 @@ void loop() {
   static uint32_t rawAt = 0;
   static uint8_t seen = 0;  // nút nào có nhấn kể từ lần in trước, để cú nhấn nhanh cũng không lọt
   if (rawStream) {
-    const uint8_t pins[4] = {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_BOOT};
-    for (int i = 0; i < 4; i++) if (digitalRead(pins[i]) == LOW) seen |= 1 << i;
+    const uint8_t pins[5] = {PIN_DISCARD, PIN_SESSION, PIN_SYNC, PIN_BOOT, PIN_PENALTY};
+    for (int i = 0; i < 5; i++) if (digitalRead(pins[i]) == LOW) seen |= 1 << i;
   }
   if (rawStream && millis() - rawAt >= 50) {
     rawAt = millis();

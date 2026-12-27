@@ -3,7 +3,7 @@
 // Trình tự: kết nối -> đọc thông tin -> đặt giờ -> SYNC -> nhận các bản ghi -> kiểm đủ
 //           -> người dùng chọn chủ đề -> cloud lưu XONG -> ACK(seq cuối) -> thiết bị mới được xóa.
 (function (root) {
-  const F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
+  const PEN = 3, F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
   const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3 };
   const UUID = (n) => `4a17a100-7e1d-4c0b-9b52-00000000000${n}`;
 
@@ -24,7 +24,7 @@
     const solves = new Map(), sessions = [];
     let cur = null;
     for (const r of recs) {
-      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) t.del = !!(r.flags & F_DEL); continue; }
+      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) { t.del = !!(r.flags & F_DEL); t.pen = r.flags & PEN; } continue; }
       let ts = r.ts, known = true;
       if (r.flags & F_UNSET) {
         const boot = r.ts >>> 20, up = r.ts & 0xfffff;
@@ -32,7 +32,7 @@
         ts = known ? now - (info.uptime - up) : null;
       }
       if (!cur || cur.no !== r.session) { cur = { no: r.session, deviceId: info.deviceId, firstSeq: r.seq, solves: [], estimated: false }; sessions.push(cur); }
-      const s = { seq: r.seq, ms: r.ms, ts, del: false };
+      const s = { seq: r.seq, ms: r.ms, ts, del: false, pen: r.flags & PEN };
       if (!known) cur.estimated = true;
       solves.set(r.seq, s); cur.solves.push(s);
     }

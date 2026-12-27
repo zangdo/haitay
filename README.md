@@ -45,6 +45,7 @@ Sửa firmware xong thì biên dịch lại và thay các file trong `web/fw/`.
 |---|---|
 | Pad trái, pad phải | D32, D27 (dây thẳng, không điện trở kéo) |
 | Nút Bỏ lượt | D25 và GND |
+| Nút phạt +2 / DNF | D33 và GND |
 | Nút Session | D26 và GND |
 | Nút Đồng bộ | D13 và GND |
 | Đồng hồ DS1307 (Tiny RTC) hoặc DS3231 | VCC **3V3** (đừng cắm VIN), GND, SDA D21, SCL D22 |
