@@ -2,6 +2,9 @@
 //   g++ -std=c++17 -O2 -o test test.cpp && ./test
 #include "../haitay/rtc.h"
 #include <time.h>
+#ifdef _WIN32
+static inline struct tm *gmtime_r(const time_t *t, struct tm *out) { return gmtime_s(out, t) == 0 ? out : nullptr; }
+#endif
 #include <cstdio>
 #include <map>
 #include <random>
@@ -71,7 +74,9 @@ void testFlash() {
   while (l.append(1000, 1, 1, 0)) n++;
   ok("đầy mà chưa đồng bộ thì từ chối, không ghi đè", n == 512 && l.full());
   l.ack(n); ok("đồng bộ xong thì ghi tiếp được", !l.full() && l.append(1, 1, 1, 0) == 513);
-  FlashLog b; b.begin(&g, g.m.size(), 512); ok("bật lại vẫn nhớ đúng chỗ", b.head == 513);
+  ok("WIPE bị từ chối khi còn bản ghi chưa đồng bộ", !l.wipeAcked());
+  l.ack(513); ok("WIPE xóa sạch flash sau khi ACK hết", l.wipeAcked());
+  FlashLog b; b.begin(&g, g.m.size(), 513); ok("sau WIPE và bật lại vẫn giữ seq đơn điệu", b.head == 513 && b.append(2000, 1, 2, 0) == 514);
 }
 
 void testTiming() {
@@ -114,14 +119,15 @@ void testTiming() {
 
 void testStats() {
   SessionStats s; s.clear(); uint32_t a[] = {9500, 10200, 99999, 8900, 9800}; for (int i = 0; i < 5; i++) s.add(i + 1, a[i]);
-  ok("Ao5 khớp với web (9.83)", s.average(5) == 9830 && s.average(12) == NO_TIME && s.best() == 8900);
-  s.set(4, true, PEN_OK); ok("bỏ lượt thì Ao5 và kỷ lục đổi theo", s.average(5) == NO_TIME && s.best() == 9500 && s.count() == 4);
-  s.set(4, false, PEN_OK); ok("lấy lại lượt đã bỏ", s.average(5) == 9830);
-  s.set(4, false, PEN_PLUS2); ok("phạt +2 cộng đúng 2 giây vào Ao5 và kỷ lục", s.average(5) == 10300 && s.best() == 9500);
-  s.set(4, false, PEN_DNF); ok("một DNF là lượt chậm nhất của Ao5 cùng với 99.99", s.average(5) == 40000 && s.best() == 9500 && s.count() == 5);
-  s.set(3, false, PEN_DNF); ok("hai DNF thì Ao5 là DNF", s.average(5) == DNF_TIME);
-  s.set(4, true, PEN_DNF); ok("bỏ lượt DNF thì nó hết tính", s.average(5) == NO_TIME && s.count() == 4);
-  SessionStats d; d.clear(); d.add(1, 9000); d.set(1, false, PEN_DNF); ok("chỉ có DNF thì chưa có kỷ lục", d.best() == NO_TIME);
+  ok("Ao5 khớp với web (9.83)", s.average(5) == 9830 && s.average(12) == NO_TIME && s.best() == 8900 && s.mean() == 27680);
+  s.setDeleted(4, true); ok("bỏ lượt thì Ao5 và kỷ lục đổi theo", s.average(5) == NO_TIME && s.best() == 9500 && s.count() == 4);
+  s.setDeleted(4, false); ok("lấy lại lượt đã bỏ", s.average(5) == 9830);
+  // +2 và DNF khớp chuẩn csTimer / code/sim/haitay/stats.py (U1, U2)
+  SessionStats p; p.clear();
+  p.add(1, 9500, PEN_OK); p.add(2, 8200, PEN_PLUS2); p.add(3, 12000, PEN_DNF); p.add(4, 8900, PEN_OK); p.add(5, 9800, PEN_OK);
+  ok("Ao5 có 1 DNF và 1 +2 vẫn ra 9.83 (khớp sim U1)", p.average(5) == 9830 && p.best() == 8900 && p.mean() == 9600);
+  p.setState(5, PEN_DNF, false);
+  ok("Ao5 có 2 DNF thành DNF (khớp sim U2)", p.average(5) == DNF_TIME);
 }
 
 struct FakeRtc {  // mô phỏng thanh ghi của hai loại chip

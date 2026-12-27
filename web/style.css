@@ -8,7 +8,7 @@
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
     --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
     --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
@@ -17,6 +17,15 @@
     --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
+  --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
+  --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+  --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
+  --good: #5fd170; --bad: #ff9b93;
+  --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.55 "Be Vietnam Pro", system-ui, sans-serif; }

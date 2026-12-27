@@ -19,7 +19,7 @@
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
     --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
     --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
@@ -28,6 +28,15 @@
     --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+  --page: #0e1822; --surface: #16232f; --sunk: #1c2c3a; --line: #2b3d4d;
+  --ink: #e9f0f6; --ink-2: #9db0c1; --brand: #8fc0ee; --on-brand: #0e1822;
+  --s1: #338ced; --s2: #e76624; --band: rgb(51 140 237 / .2); --dot: #5a6f82;
+  --pad: #22384b; --pad-ink-2: #a9bccc; --lcd: #060c12;
+  --good: #5fd170; --bad: #ff9b93;
+  --h0: #22323f; --h1: #1757ac; --h2: #2370cd; --h3: #519ced; --h4: #9dc8f7;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.55 "Be Vietnam Pro", system-ui, sans-serif; }
@@ -125,93 +134,93 @@ window.HAITAY_CONFIG = {
 <script>
 // Mọi con số trên dashboard tính ở đây, từ dữ liệu thô:
 //   session = { id, topicId, startedAt (giây unix), estimated, solves: [{ seq, ms, ts, del, pen }] }
-// Lượt đã bỏ (del) không tham gia phép tính nào. ms luôn là số đo gốc; phạt chỉ cộng lúc tính (eff).
-// pen: 0 không phạt, 1 cộng 2 giây, 2 DNF. DNF là vô cực: tính vào Ao như lượt chậm nhất, không tính vào trung bình.
+// Lượt đã bỏ (del) không tham gia phép tính nào. pen: 0=OK, 1=+2 (+2000 ms), 2=DNF (Infinity).
 (function (root) {
+  const DNF = Infinity;
   const live = (s) => s.solves.filter((x) => !x.del);
-  const eff = (x) => (x.pen === 2 ? Infinity : x.pen === 1 ? x.ms + 2000 : x.ms), effs = (s) => live(s).map(eff), fin = (a) => a.filter(isFinite);
-  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+  const eff = (x) => (x.pen === 2 ? DNF : x.ms + (x.pen === 1 ? 2000 : 0));
+  const fin = (a) => a.filter((x) => x != null && isFinite(x));
+  const mean = (a) => { const f = fin(a); return f.length ? f.reduce((x, y) => x + y, 0) / f.length : null; };
   const sd = (a) => {
-    if (a.length < 2) return null;
-    const m = mean(a);
-    return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1));
+    const f = fin(a);
+    if (f.length < 2) return null;
+    const m = mean(f);
+    return Math.sqrt(f.reduce((x, y) => x + (y - m) ** 2, 0) / (f.length - 1));
   };
   const quantile = (a, q) => {
-    if (!a.length) return null;
-    const s = [...a].sort((x, y) => x - y), p = (s.length - 1) * q, i = Math.floor(p);
+    const f = fin(a);
+    if (!f.length) return null;
+    const s = [...f].sort((x, y) => x - y), p = (s.length - 1) * q, i = Math.floor(p);
     return s[i] + (s[Math.min(i + 1, s.length - 1)] - s[i]) * (p - i);
   };
 
-  // Ao: bỏ 5 % nhanh nhất và 5 % chậm nhất (làm tròn lên), lấy trung bình phần còn lại.
+  // Ao kiểu csTimer/WCA: bỏ ceil(5 % n) ở mỗi đầu; còn DNF trong phần giữ thì cả Ao thành DNF.
   function ao(times, n) {
     if (times.length < n) return null;
-    const w = times.slice(-n).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), cut = Math.ceil(0.05 * n);  // không dùng a - b vì hai DNF trừ nhau ra NaN
-    if (w[n - cut - 1] === Infinity) return Infinity;
-    return Math.round(mean(w.slice(cut, n - cut)) / 10) * 10;
+    const w = times.slice(-n).sort((a, b) => a - b), cut = Math.ceil(0.05 * n), kept = w.slice(cut, n - cut);
+    if (!isFinite(kept[kept.length - 1])) return DNF;
+    return Math.round(mean(kept) / 10) * 10;
   }
   const rolling = (times, n) => times.map((_, i) => ao(times.slice(Math.max(0, i + 1 - n), i + 1), n));
-  const minOf = (a) => a.reduce((m, x) => (x != null && (m == null || x < m) ? x : m), null);
+  const minOf = (a) => a.reduce((m, x) => (x != null && isFinite(x) && (m == null || x < m) ? x : m), null);
 
   function sessionStats(s) {
-    const t = effs(s), f = fin(t);
+    const e = live(s).map(eff), f = fin(e);
     return {
-      count: t.length, dropped: s.solves.length - t.length, dnf: t.length - f.length,
-      mean: mean(f), best: minOf(t), sd: sd(f), q1: quantile(f, 0.25), q3: quantile(f, 0.75),
-      ao5: minOf(rolling(t, 5)), ao12: minOf(rolling(t, 12)), total: f.reduce((x, y) => x + y, 0),
+      count: e.length, dropped: s.solves.length - e.length,
+      mean: mean(f), best: minOf(f), sd: sd(f), q1: quantile(f, 0.25), q3: quantile(f, 0.75),
+      ao5: minOf(rolling(e, 5)), ao12: minOf(rolling(e, 12)), total: f.reduce((x, y) => x + y, 0),
     };
   }
 
   const byTime = (sessions) => [...sessions].sort((a, b) => a.startedAt - b.startedAt || a.solves[0]?.seq - b.solves[0]?.seq);
 
-  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao12 không vắt qua hai session, Ao100 thì có.
+  // Mọi lượt của chủ đề theo thứ tự thời gian. Ao5 và Ao12 không vắt qua hai session, Ao100 thì có.
   function timeline(sessions) {
     const out = [];
     byTime(sessions).forEach((s, si) => {
-      const l = live(s), t = l.map(eff), r12 = rolling(t, 12);
-      l.forEach((x, i) => out.push({ ms: t[i], pen: x.pen || 0, ts: x.ts, session: s, si, inSession: i + 1, ao12: r12[i], ao100: null }));
+      const l = live(s), e = l.map(eff), r5 = rolling(e, 5), r12 = rolling(e, 12);
+      l.forEach((x, i) => out.push({ ms: x.ms, pen: x.pen || 0, eff: e[i], ts: x.ts, session: s, si, inSession: i + 1, ao5: r5[i], ao12: r12[i], ao100: null }));
     });
-    const all = out.map((x) => x.ms);
+    const all = out.map((x) => x.eff);
     out.forEach((x, i) => { x.ao100 = i >= 99 ? ao(all.slice(i - 99, i + 1), 100) : null; });
     return out;
   }
 
   function summary(sessions) {
-    const st = sessions.map(sessionStats), tl = timeline(sessions), t = tl.map((x) => x.ms);
-    // "Phong độ": trung bình cắt của 100 lượt gần nhất; chưa đủ thì lùi về 12 rồi 5.
-    const n = [100, 12, 5].find((k) => t.length >= k) || null;
-    const form = n ? ao(t, n) : null;
-    const before = n && t.length >= 2 * n ? ao(t.slice(0, -n), n) : null;
+    const st = sessions.map(sessionStats), tl = timeline(sessions), e = tl.map((x) => x.eff), f = fin(e);
+    const n = [100, 12, 5].find((k) => e.length >= k) || null;
+    const form = n ? ao(e, n) : null;
+    const before = n && e.length >= 2 * n ? ao(e.slice(0, -n), n) : null;
     return {
-      solves: t.length, sessions: sessions.length, total: fin(t).reduce((x, y) => x + y, 0),
-      best: minOf(t), ao5: minOf(st.map((x) => x.ao5)), ao12: minOf(st.map((x) => x.ao12)),
+      solves: e.length, sessions: sessions.length, total: f.reduce((x, y) => x + y, 0),
+      best: minOf(f), ao5: minOf(st.map((x) => x.ao5)), ao12: minOf(st.map((x) => x.ao12)),
       ao100: minOf(tl.map((x) => x.ao100)), formN: n, form, formBefore: before,
     };
   }
 
-  // Những lần phá kỷ lục một lượt và Ao5, cũ trước mới sau.
   function records(sessions) {
     const single = [], avg5 = [];
     let b1 = Infinity, b5 = Infinity;
     byTime(sessions).forEach((s) => {
-      const l = live(s), t = l.map(eff), r5 = rolling(t, 5);
+      const l = live(s), e = l.map(eff), r5 = rolling(e, 5);
       l.forEach((x, i) => {
-        if (t[i] < b1) { single.push({ ms: t[i], by: b1 === Infinity ? null : b1 - t[i], ts: x.ts, session: s }); b1 = t[i]; }
-        if (r5[i] != null && r5[i] < b5) { avg5.push({ ms: r5[i], by: b5 === Infinity ? null : b5 - r5[i], ts: x.ts, session: s }); b5 = r5[i]; }
+        if (isFinite(e[i]) && e[i] < b1) { single.push({ ms: e[i], by: b1 === Infinity ? null : b1 - e[i], ts: x.ts, session: s }); b1 = e[i]; }
+        if (r5[i] != null && isFinite(r5[i]) && r5[i] < b5) { avg5.push({ ms: r5[i], by: b5 === Infinity ? null : b5 - r5[i], ts: x.ts, session: s }); b5 = r5[i]; }
       });
     });
     return { single, avg5 };
   }
 
-  function histogram(all, target = 16) {
-    const times = fin(all);
-    if (!times.length) return { step: 1000, bins: [] };
-    // Vài lượt quá chậm không được kéo giãn cả biểu đồ: gộp phần trên phân vị 99 vào cột cuối.
-    const lo = Math.min(...times), hi = Math.max(quantile(times, 0.99), lo + 1);
+  function histogram(times, target = 16) {
+    const f = fin(times);
+    if (!f.length) return { step: 1000, bins: [] };
+    const lo = Math.min(...f), hi = Math.max(quantile(f, 0.99), lo + 1);
     const steps = [100, 200, 250, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000];
     const step = steps.find((s) => (hi - lo) / s <= target) || 60000;
     const from = Math.floor(lo / step) * step, n = Math.max(1, Math.floor((hi - from) / step) + 1);
     const bins = Array.from({ length: n }, (_, i) => ({ from: from + i * step, to: from + (i + 1) * step, count: 0, open: false }));
-    times.forEach((t) => {
+    f.forEach((t) => {
       const i = Math.floor((t - from) / step);
       if (i >= n) bins[n - 1].open = true;
       bins[Math.min(i, n - 1)].count++;
@@ -219,17 +228,14 @@ window.HAITAY_CONFIG = {
     return { step, bins };
   }
 
-  // Trong một session, lượt đầu có chậm hơn, lượt cuối có mệt không?
-  // Mỗi lượt so với trung bình của chính session đó, rồi gom theo vị trí.
   const GROUPS = [[1, 5], [6, 10], [11, 20], [21, 30], [31, 50], [51, Infinity]];
   function withinSession(sessions) {
     const acc = GROUPS.map(() => ({ d: [], s: new Set() }));
     sessions.forEach((s) => {
-      const t = effs(s);
+      const t = fin(live(s).map(eff));
       if (t.length < 12) return;
-      const m = mean(fin(t));
+      const m = mean(t);
       t.forEach((x, i) => {
-        if (!isFinite(x)) return;
         const g = GROUPS.findIndex(([a, b]) => i + 1 >= a && i + 1 <= b);
         acc[g].d.push(x - m); acc[g].s.add(s.id);
       });
@@ -245,10 +251,50 @@ window.HAITAY_CONFIG = {
     return m;
   }
 
-  // Vài câu nhận xét. Câu nào chưa đủ dữ liệu thì không nói.
+  // Cửa sổ N lượt gần nhất (ví dụ 10 lượt cho Ao5, 20 lượt cho Ao12) với vùng highlight activeN lượt bên phải.
+  function recentWindow(sessions, totalN, activeN) {
+    const tl = timeline(sessions);
+    if (!tl.length) return { totalN, activeN, activeStart: 0, curAo: null, prevAo: null, points: [] };
+    const start = Math.max(0, tl.length - totalN);
+    const pts = tl.slice(start);
+    const activeStart = Math.max(0, pts.length - activeN);
+    const allEff = tl.map((x) => x.eff);
+    const points = pts.map((p, i) => {
+      const idx = start + i;
+      const a = idx + 1 >= activeN ? ao(allEff.slice(idx + 1 - activeN, idx + 1), activeN) : null;
+      return { ms: p.ms, eff: p.eff, pen: p.pen, ts: p.ts, ao: a, inActive: i >= activeStart };
+    });
+    const curAo = pts.length >= activeN ? ao(pts.slice(-activeN).map((x) => x.eff), activeN) : null;
+    let prevAo = null;
+    if (pts.length >= 2 * activeN) prevAo = ao(pts.slice(0, activeN).map((x) => x.eff), activeN);
+    else if (activeStart > 0 && points[activeStart - 1].ao != null) prevAo = points[activeStart - 1].ao;
+    return { totalN, activeN, activeStart, curAo, prevAo, points };
+  }
+
+  // Tổng hợp theo ngày: mỗi ngày solve bao nhiêu lượt và kết quả (best, mean, Ao5, Ao12, Ao100) ra sao.
+  function dailyTrend(sessions) {
+    const tl = timeline(sessions);
+    const byDay = new Map();
+    tl.forEach((p) => {
+      const k = dayKey(p.ts);
+      if (!byDay.has(k)) byDay.set(k, { day: k, ts: p.ts, effs: [], ao100: null });
+      const d = byDay.get(k);
+      d.effs.push(p.eff);
+      if (p.ao100 != null) d.ao100 = p.ao100;
+    });
+    return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).map((d) => {
+      const f = fin(d.effs);
+      return {
+        day: d.day, ts: d.ts, count: d.effs.length,
+        best: minOf(f), mean: mean(f),
+        ao5: ao(d.effs, 5), ao12: ao(d.effs, 12), ao100: d.ao100,
+      };
+    });
+  }
+
   function insights(sessions, now) {
     const out = [], D = 86400, sec = (ms) => (Math.abs(ms) / 1000).toFixed(2) + " giây";
-    const pick = (a, b) => sessions.filter((s) => s.startedAt > now - a * D && s.startedAt <= now - b * D).flatMap((s) => fin(effs(s)));
+    const pick = (a, b) => fin(sessions.filter((s) => s.startedAt > now - a * D && s.startedAt <= now - b * D).flatMap((s) => live(s).map(eff)));
     const cur = pick(14, 0), prev = pick(28, 14);
     if (cur.length >= 30 && prev.length >= 30) {
       const d = mean(cur) - mean(prev), noise = 2 * Math.sqrt(sd(cur) ** 2 / cur.length + sd(prev) ** 2 / prev.length);
@@ -256,11 +302,11 @@ window.HAITAY_CONFIG = {
       else if (d < 0) out.push({ kind: "good", text: `Hai tuần nay nhanh hơn hai tuần trước ${sec(d)} mỗi lượt. Cách tập hiện tại đang hiệu quả.` });
       else out.push({ kind: "bad", text: `Hai tuần nay chậm hơn hai tuần trước ${sec(d)} mỗi lượt. Nên giảm số lượt và tập lại công thức.` });
     }
-    const w = withinSession(sessions), avg = mean(sessions.flatMap((s) => fin(effs(s))));
+    const w = withinSession(sessions), avg = mean(sessions.flatMap((s) => live(s).map(eff)));
     const first = w.find((g) => g.from === 1), late = w.filter((g) => g.from >= 21).pop();
-    if (first && first.diff > avg * 0.02) out.push({ kind: "tip", text: `5 lượt đầu mỗi session thường chậm hơn ${sec(first.diff)}. Khởi động vài lượt trước khi tính giờ nghiêm túc.` });
-    if (late && late.diff > avg * 0.02) out.push({ kind: "tip", text: `Từ lượt ${late.from} trở đi thường chậm hơn ${sec(late.diff)}. Có thể tay đã mỏi, nên nghỉ giữa chừng.` });
-    const t = fin(timeline(sessions).map((x) => x.ms));
+    if (avg && first && first.diff > avg * 0.02) out.push({ kind: "tip", text: `5 lượt đầu mỗi session thường chậm hơn ${sec(first.diff)}. Khởi động vài lượt trước khi tính giờ nghiêm túc.` });
+    if (avg && late && late.diff > avg * 0.02) out.push({ kind: "tip", text: `Từ lượt ${late.from} trở đi thường chậm hơn ${sec(late.diff)}. Có thể tay đã mỏi, nên nghỉ giữa chừng.` });
+    const t = fin(timeline(sessions).map((x) => x.eff));
     if (t.length >= 200) {
       const a = sd(t.slice(-100)) / mean(t.slice(-100)), b = sd(t.slice(-200, -100)) / mean(t.slice(-200, -100));
       if (a < b * 0.85) out.push({ kind: "good", text: "100 lượt gần nhất đều tay hơn hẳn 100 lượt trước đó." });
@@ -269,9 +315,9 @@ window.HAITAY_CONFIG = {
     return out.slice(0, 3);
   }
 
-  // 15360 -> "15.36", 65360 -> "1:05.36". Một lượt thì cắt bớt, trung bình thì làm tròn (như luật WCA).
+  // 15360 -> "15.36", 65360 -> "1:05.36", Infinity -> "DNF".
   function fmt(ms, round) {
-    if (ms === Infinity) return "DNF";
+    if (ms === DNF) return "DNF";
     if (ms == null || !isFinite(ms)) return "–";
     const cs = round ? Math.round(ms / 10) : Math.floor(ms / 10), s = Math.floor(cs / 100), h = Math.floor(s / 3600);
     const c = String(cs % 100).padStart(2, "0"), two = (x) => String(x).padStart(2, "0");
@@ -279,7 +325,7 @@ window.HAITAY_CONFIG = {
     return s >= 60 ? `${Math.floor(s / 60)}:${two(s % 60)}.${c}` : `${s}.${c}`;
   }
 
-  root.Stats = { live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, insights, fmt };
+  root.Stats = { DNF, live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, recentWindow, dailyTrend, insights, fmt };
   if (typeof module !== "undefined") module.exports = root.Stats;
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
@@ -289,8 +335,8 @@ window.HAITAY_CONFIG = {
 // Trình tự: kết nối -> đọc thông tin -> đặt giờ -> SYNC -> nhận các bản ghi -> kiểm đủ
 //           -> người dùng chọn chủ đề -> cloud lưu XONG -> ACK(seq cuối) -> thiết bị mới được xóa.
 (function (root) {
-  const PEN = 3, F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
-  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3 };
+  const PEN_MASK = 3, F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
+  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3, WIPE: 4 };
   const UUID = (n) => `4a17a100-7e1d-4c0b-9b52-00000000000${n}`;
 
   function crc16(b, n) {
@@ -310,7 +356,7 @@ window.HAITAY_CONFIG = {
     const solves = new Map(), sessions = [];
     let cur = null;
     for (const r of recs) {
-      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) { t.del = !!(r.flags & F_DEL); t.pen = r.flags & PEN; } continue; }
+      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) { t.del = !!(r.flags & F_DEL); t.pen = r.flags & PEN_MASK; } continue; }
       let ts = r.ts, known = true;
       if (r.flags & F_UNSET) {
         const boot = r.ts >>> 20, up = r.ts & 0xfffff;
@@ -318,7 +364,7 @@ window.HAITAY_CONFIG = {
         ts = known ? now - (info.uptime - up) : null;
       }
       if (!cur || cur.no !== r.session) { cur = { no: r.session, deviceId: info.deviceId, firstSeq: r.seq, solves: [], estimated: false }; sessions.push(cur); }
-      const s = { seq: r.seq, ms: r.ms, ts, del: false, pen: r.flags & PEN };
+      const s = { seq: r.seq, ms: r.ms, ts, del: false, pen: r.flags & PEN_MASK };
       if (!known) cur.estimated = true;
       solves.set(r.seq, s); cur.solves.push(s);
     }
@@ -340,9 +386,12 @@ window.HAITAY_CONFIG = {
       if (this.bad || this.recs.length !== count) this.no(new Error(`Nhận thiếu dữ liệu (${this.recs.length}/${count}). Thử lại nhé, máy vẫn giữ nguyên.`));
       else this.ok({ records: this.recs, last });
     }
-    frame(b) {  // khung Bluetooth: 0x10 n [n bản ghi] | 0x11 seq_cuối(u32) số_bản_ghi(u32)
+    frame(b) {  // khung Bluetooth: 0x10 n [n bản ghi] | 0x11 seq_cuối(u32) [số_bản_ghi(u32)] | 0x12 wipe_ok(u8)
       if (b[0] === 0x10) for (let i = 0; i < b[1]; i++) this.record(b.slice(2 + 16 * i, 18 + 16 * i));
-      else if (b[0] === 0x11) { const v = new DataView(b.buffer, b.byteOffset); this.end(v.getUint32(1, true), v.getUint32(5, true)); }
+      else if (b[0] === 0x11) {
+        const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        this.end(v.getUint32(1, true), b.byteLength >= 9 ? v.getUint32(5, true) : this.recs.length);
+      } else if (b[0] === 0x12 && this.onwipe) this.onwipe(b[1] === 1);
     }
   }
   const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
@@ -358,7 +407,9 @@ window.HAITAY_CONFIG = {
       [this.infoC, this.logC, this.ctrlC] = [await s.getCharacteristic(UUID(1)), await s.getCharacteristic(UUID(3)), await s.getCharacteristic(UUID(4))];
       await this.logC.startNotifications();
       this.logC.addEventListener("characteristicvaluechanged", (e) => {
-        const v = e.target.value; this.inbox && this.inbox.frame(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        if (b[0] === 0x12 && this.wipeWaiter) { const fn = this.wipeWaiter; this.wipeWaiter = null; fn(b[1] === 1); return; }
+        this.inbox && this.inbox.frame(b);
       });
     }
     async info() { return parseInfo(new TextDecoder().decode(await this.infoC.readValue())); }
@@ -369,6 +420,13 @@ window.HAITAY_CONFIG = {
     }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { await this.cmd(CMD.ACK, seq); }
+    async wipe() {
+      const p = withTimeout(new Promise((ok) => { this.wipeWaiter = ok; }), 4000, "Máy không trả lời lệnh xóa bộ nhớ.");
+      try { await this.cmd(CMD.WIPE, 0); } catch (e) { this.wipeWaiter = null; throw e; }
+      const ok = await p;
+      if (!ok) throw new Error("Máy từ chối xóa vì vẫn còn lượt chưa đồng bộ.");
+      return true;
+    }
     async close() { try { this.dev.gatt.disconnect(); } catch (e) {} }
   }
 
@@ -404,9 +462,10 @@ window.HAITAY_CONFIG = {
     expect(prefix) { return withTimeout(new Promise((ok) => this.waiters.push({ prefix, ok })), 4000, "Thiết bị không trả lời. Kiểm tra lại cáp và đúng cổng chưa."); }
     async send(s) { const w = this.port.writable.getWriter(); await w.write(new TextEncoder().encode(s + "\n")); w.releaseLock(); }
     async info() { const p = this.expect("INFO "); await this.send("INFO"); return parseInfo((await p).slice(5)); }
-    async cmd(op, arg = 0) { await this.send({ 1: "SYNC", 2: "ACK " + arg, 3: "TIME " + arg }[op]); }
+    async cmd(op, arg = 0) { await this.send({ 1: "SYNC", 2: "ACK " + arg, 3: "TIME " + arg, 4: "WIPE" }[op]); }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { const p = this.expect("ACKED "); await this.cmd(CMD.ACK, seq); await p; }
+    async wipe() { const p = this.expect("WIPE"); await this.cmd(CMD.WIPE); const l = await p; if (l.startsWith("WIPE_REFUSED")) throw new Error("Máy vẫn còn lượt chưa đồng bộ nên không xóa."); return true; }
     async close() { try { await this.reader.cancel(); await this.port.close(); } catch (e) {} }
   }
 
@@ -417,7 +476,7 @@ window.HAITAY_CONFIG = {
     link.inbox = new Inbox(); link.inbox.onprogress = onprogress;
     await link.cmd(CMD.SYNC);
     const { records, last } = await withTimeout(link.inbox.done, 60000, "Đang nhận thì đứt. Máy vẫn giữ nguyên dữ liệu, thử lại nhé.");
-    return { info, last, sessions: toSessions(records, info, now) };
+    return { info, last, hasRecords: records.length > 0, sessions: toSessions(records, info, now) };
   }
 
   // Thiết bị giả cho chế độ dùng thử: ba session chưa cập nhật.
@@ -426,16 +485,17 @@ window.HAITAY_CONFIG = {
     async connect() {}
     async close() {}
     async ack() { DemoLink.used = true; }
+    async wipe() { DemoLink.used = true; DemoLink.wiped = true; return true; }
     async pull(onprogress) {
-      if (DemoLink.used) return { info: { deviceId: "HT-DEMO" }, last: 0, sessions: [] };
+      if (DemoLink.used) return { info: { deviceId: "HT-DEMO" }, last: 0, hasRecords: false, sessions: [] };
       const now = Math.floor(Date.now() / 1000), mk = (no, ago, n, avg, from) => {
         const solves = []; let ts = now - ago;
-        for (let i = 0; i < n; i++) { const ms = Math.round(avg * (0.88 + 0.3 * Math.random() ** 1.6 + (i < 3 ? 0.05 : 0))); solves.push({ seq: from + i, ms, ts, del: false }); ts += Math.round(ms / 1000) + 25; }
+        for (let i = 0; i < n; i++) { const ms = Math.round(avg * (0.88 + 0.3 * Math.random() ** 1.6 + (i < 3 ? 0.05 : 0))); solves.push({ seq: from + i, ms, ts, del: false, pen: 0 }); ts += Math.round(ms / 1000) + 25; }
         return { no, deviceId: "HT-DEMO", firstSeq: from, startedAt: solves[0].ts, estimated: false, solves };
       };
       const sessions = [mk(1, 11000, 32, 17600, 90001), mk(2, 6400, 12, 61500, 90033), mk(3, 3000, 20, 7300, 90045)];
       for (let i = 1; i <= 8; i++) { await new Promise((r) => setTimeout(r, 90)); onprogress && onprogress(i * 8); }
-      return { info: { deviceId: "HT-DEMO" }, last: 90064, sessions };
+      return { info: { deviceId: "HT-DEMO" }, last: 90064, hasRecords: true, sessions };
     }
   }
 
@@ -472,8 +532,12 @@ window.HAITAY_CONFIG = {
       for (const n of list) {
         let s = this.db.sessions.find((x) => x.deviceId === n.deviceId && x.firstSeq === n.firstSeq);
         if (!s) { s = { id: uid(), deviceId: n.deviceId, firstSeq: n.firstSeq, topicId: n.topicId, startedAt: n.startedAt, estimated: n.estimated, solves: [] }; this.db.sessions.push(s); }
-        const have = new Set(s.solves.map((x) => x.seq));
-        n.solves.forEach((x) => { if (!have.has(x.seq)) { s.solves.push({ ...x }); added++; } });
+        const bySeq = new Map(s.solves.map((x) => [x.seq, x]));
+        n.solves.forEach((x) => {
+          const cur = bySeq.get(x.seq);
+          if (cur) { cur.del = !!(cur.del || x.del); if (x.pen) cur.pen = x.pen; }
+          else { s.solves.push({ ...x, pen: x.pen || 0 }); added++; }
+        });
       }
       this.save();
       return added;
@@ -481,7 +545,7 @@ window.HAITAY_CONFIG = {
   }
 
   class CloudStore {
-    constructor(cfg) { this.sb = root.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); }
+    constructor(cfg) { this.sb = root.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey); this.hasPenalty = true; }
     // Supabase đăng nhập bằng email, nên tên đăng nhập được ghép thành một địa chỉ giả, không gửi thư đi đâu.
     email(name) { return name.trim().toLowerCase() + "@haitay-user.com"; }
     check({ data, error }) {
@@ -510,21 +574,20 @@ window.HAITAY_CONFIG = {
         if (rows.length < 1000) return out;
       }
     }
-    // Cloud tạo từ bản cũ chưa có cột phạt: vẫn xem được mọi thứ, chỉ chưa ghi được phạt.
-    async solves() {
-      const cols = "session_id,seq,time_ms,ts,deleted", by = ["session_id", "seq"];
-      try { const rows = await this.all("solves", cols + ",penalty", ...by); this.noPenalty = false; return rows; }
-      catch (e) { if (!/penalty/i.test(e.message)) throw e; }
-      this.noPenalty = true;
-      return this.all("solves", cols, ...by);
-    }
-    needPenalty() { if (this.noPenalty) throw new Error("Cloud chưa ghi được phạt +2 / DNF. Mở SQL Editor trên Supabase, chạy lại file cloud/schema.sql rồi tải lại trang."); }
     async load() {
-      const [topics, ss, sv] = await Promise.all([
+      const [topics, ss] = await Promise.all([
         this.all("topics", "id,name,color", "created_at", "id"),
         this.all("sessions", "id,topic_id,device_id,first_seq,started_at,estimated", "started_at", "id"),
-        this.solves(),
       ]);
+      let sv;
+      try {
+        sv = await this.all("solves", this.hasPenalty ? "session_id,seq,time_ms,ts,deleted,penalty" : "session_id,seq,time_ms,ts,deleted", "session_id", "seq");
+      } catch (e) {
+        if (this.hasPenalty && /penalty|42703/i.test(e.message || "")) {
+          this.hasPenalty = false;
+          sv = await this.all("solves", "session_id,seq,time_ms,ts,deleted", "session_id", "seq");
+        } else throw e;
+      }
       const map = new Map(ss.map((s) => [s.id, { id: s.id, topicId: s.topic_id, deviceId: s.device_id, firstSeq: s.first_seq, startedAt: s.started_at, estimated: s.estimated, solves: [] }]));
       sv.forEach((x) => { const s = map.get(x.session_id); if (s) s.solves.push({ seq: x.seq, ms: x.time_ms, ts: x.ts, del: x.deleted, pen: x.penalty || 0 }); });
       this.n = topics.length;
@@ -536,12 +599,14 @@ window.HAITAY_CONFIG = {
     async moveSession(id, topicId) { this.check(await this.sb.from("sessions").update({ topic_id: topicId }).eq("id", id)); }
     async deleteSession(id) { this.check(await this.sb.from("sessions").delete().eq("id", id)); }
     async setDeleted(session, seq, del) { this.check(await this.sb.from("solves").update({ deleted: del }).eq("session_id", session.id).eq("seq", seq)); }
-    async setPenalty(session, seq, pen) { this.needPenalty(); this.check(await this.sb.from("solves").update({ penalty: pen }).eq("session_id", session.id).eq("seq", seq)); }
+    async setPenalty(session, seq, pen) {
+      if (!this.hasPenalty) throw new Error("Cần chạy lại cloud/schema.sql trên Supabase để bật +2/DNF.");
+      this.check(await this.sb.from("solves").update({ penalty: pen }).eq("session_id", session.id).eq("seq", seq));
+    }
     // Một lệnh, một giao dịch: hoặc vào hết, hoặc không vào gì. Trả về rồi mới được ACK thiết bị.
     async importAll(list) {
-      if (list.some((s) => s.solves.some((x) => x.pen))) this.needPenalty();
       return this.check(await this.sb.rpc("import_sessions", {
-        p: list.map((s) => ({ device_id: s.deviceId, first_seq: s.firstSeq, topic_id: s.topicId, started_at: s.startedAt, estimated: s.estimated, solves: s.solves.map((x) => [x.seq, x.ms, x.ts, x.del, x.pen || 0]) })),
+        p: list.map((s) => ({ device_id: s.deviceId, first_seq: s.firstSeq, topic_id: s.topicId, started_at: s.startedAt, estimated: s.estimated, solves: s.solves.map((x) => (this.hasPenalty ? [x.seq, x.ms, x.ts, x.del, x.pen || 0] : [x.seq, x.ms, x.ts, x.del])) })),
       }));
     }
   }
@@ -642,14 +707,17 @@ window.HAITAY_CONFIG = {
     });
   }
 
-  // Từng lượt một: chấm mờ là lượt lẻ, hai đường là Ao12 và Ao100
+  // Từng lượt một: chấm mờ là lượt lẻ, ba đường là Ao5, Ao12 và Ao100 (F8)
   function solves(el, tl) {
     draw(el, (w) => {
-      const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, t = tl.map((p) => p.ms).filter(isFinite), lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
+      const t = tl.map((p) => (p.eff != null ? p.eff : p.ms)).filter(isFinite);
+      if (!t.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ biểu đồ.</p>`; return; }
+      const h = 300, m = { l: 44, r: 18, t: 26, b: 28 }, lo = Math.min(...t), hi = Math.max(root.Stats.quantile(t, 0.99), lo + 500), pad = (hi - lo) * 0.05;
       const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây"), n = tl.length, x = (i) => (n === 1 ? w / 2 : m.l + 4 + (i / (n - 1)) * (w - m.l - m.r - 8)), cy = (v) => f.y(Math.min(v, hi + pad));
-      const line = (key, col) => { let d = "", on = false; tl.forEach((p, i) => { if (p[key] == null || !isFinite(p[key]) || (key === "ao12" && i && tl[i - 1].si !== p.si)) on = false; if (p[key] != null && isFinite(p[key])) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(p[key]).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>`; };
-      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${tl.map((p, i) => (isFinite(p.ms) ? `M${x(i).toFixed(1)},${cy(p.ms).toFixed(1)}h0` : "")).join("")}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
-      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].ms)}${tl[i].pen === 1 ? " (đã phạt +2)" : ""}\nAo12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
+      const line = (key, col, sw = 2) => { let d = "", on = false; tl.forEach((p, i) => { const v = p[key]; if (v == null || !isFinite(v) || ((key === "ao5" || key === "ao12") && i && tl[i - 1].si !== p.si)) on = false; if (v != null && isFinite(v)) { d += `${on ? "L" : "M"}${x(i).toFixed(1)},${cy(v).toFixed(1)}`; on = true; } }); return `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round"/>`; };
+      const dots = tl.map((p, i) => { const v = p.eff != null ? p.eff : p.ms; return isFinite(v) ? `M${x(i).toFixed(1)},${cy(v).toFixed(1)}h0` : ""; }).join("");
+      el.innerHTML = svg(w, h, `${n} lượt giải theo thứ tự thời gian`, f.g + `<path d="${dots}" stroke="var(--dot)" stroke-width="${n > 600 ? 2.4 : 4}" stroke-linecap="round" opacity=".7"/>` + cross(h, m) + line("ao5", "#009b48", 1.5) + line("ao12", "var(--s1)") + line("ao100", "var(--s2)") + xLabels(n, x, w, h, m, (i) => dm(tl[i].ts)));
+      hover(el, w, h, m, tl.map((_, i) => x(i)), (i) => `${root.App.when(tl[i].ts)}\nLượt này ${fmt(tl[i].eff != null ? tl[i].eff : tl[i].ms)}${tl[i].pen === 1 ? " (+2)" : ""}\nAo5 ${fmt(tl[i].ao5, 1)}, Ao12 ${fmt(tl[i].ao12, 1)}, Ao100 ${fmt(tl[i].ao100, 1)}`);
     });
   }
 
@@ -681,7 +749,110 @@ window.HAITAY_CONFIG = {
     cal.onpointermove = (e) => { const t = e.target.dataset.t; if (t) { const r = e.target.getBoundingClientRect(); showTip(r.left + 8, r.top, t); } else hideTip(); };
     cal.onpointerleave = hideTip;
   }
-  root.Charts = { progress, solves, columns, calendar, axisSec, esc, hideTip };
+  // Cửa sổ gần nhất (10 lượt cho Ao5, 20 lượt cho Ao12): cột từng lượt + tô nền vùng bên phải + đường Ao
+  function aoWindow(el, win, { label, accent = "#009b48" }) {
+    const pts = win.points;
+    if (!pts.length) { el.innerHTML = `<p class="muted">Chưa có dữ liệu.</p>`; return; }
+    const vals = pts.flatMap((p) => [p.eff, p.ao]).concat([win.curAo, win.prevAo]).filter((v) => v != null && isFinite(v));
+    if (!vals.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ.</p>`; return; }
+    draw(el, (w) => {
+      const h = 225, m = { l: 44, r: 16, t: 24, b: 26 };
+      const lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.14 || 400;
+      const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây");
+      const n = pts.length, plotW = w - m.l - m.r, slot = plotW / n;
+      const bw = Math.min(28, Math.max(4, slot * 0.62));
+      const x = (i) => m.l + slot * (i + 0.5), yBase = h - m.b;
+      const shadeX = m.l + slot * win.activeStart;
+      const shadeW = Math.max(0, w - m.r - shadeX);
+      const bars = pts.map((p, i) => {
+        const bx = x(i) - bw / 2;
+        if (!isFinite(p.eff)) {
+          return `<rect x="${bx.toFixed(1)}" y="${(m.t + 4).toFixed(1)}" width="${bw.toFixed(1)}" height="${(yBase - m.t - 4).toFixed(1)}" rx="3" fill="none" stroke="#b71234" stroke-dasharray="3 2" opacity=".75"/>` +
+            `<text x="${x(i).toFixed(1)}" y="${(m.t + 15).toFixed(1)}" text-anchor="middle" font-size="9" fill="#b71234">DNF</text>`;
+        }
+        const ty = f.y(p.eff), bh = Math.max(2, yBase - ty), r = Math.min(3, bw / 2, bh);
+        const fill = p.inActive ? "var(--s1)" : "var(--dot)";
+        const op = p.inActive ? ".78" : ".5";
+        return `<path d="M${bx.toFixed(1)},${yBase}V${(ty + r).toFixed(1)}Q${bx.toFixed(1)},${ty.toFixed(1)} ${(bx + r).toFixed(1)},${ty.toFixed(1)}H${(bx + bw - r).toFixed(1)}Q${(bx + bw).toFixed(1)},${ty.toFixed(1)} ${(bx + bw).toFixed(1)},${(ty + r).toFixed(1)}V${yBase}Z" fill="${fill}" opacity="${op}"/>`;
+      }).join("");
+      let aoPath = "", on = false;
+      pts.forEach((p, i) => {
+        if (p.ao == null || !isFinite(p.ao)) { on = false; return; }
+        aoPath += `${on ? "L" : "M"}${x(i).toFixed(1)},${f.y(p.ao).toFixed(1)}`;
+        on = true;
+      });
+      const prevLine = win.prevAo != null && isFinite(win.prevAo) && win.activeStart > 0
+        ? `<line x1="${m.l}" x2="${shadeX.toFixed(1)}" y1="${f.y(win.prevAo).toFixed(1)}" y2="${f.y(win.prevAo).toFixed(1)}" stroke="var(--ink-2)" stroke-width="1.3" stroke-dasharray="4 3" opacity=".8"/>`
+        : "";
+      const curLine = win.curAo != null && isFinite(win.curAo)
+        ? `<line x1="${shadeX.toFixed(1)}" x2="${w - m.r}" y1="${f.y(win.curAo).toFixed(1)}" y2="${f.y(win.curAo).toFixed(1)}" stroke="${accent}" stroke-width="1.6" stroke-dasharray="5 3"/>` +
+          `<text class="v" x="${w - m.r - 4}" y="${(m.t + 12).toFixed(1)}" text-anchor="end" fill="${accent}">Ao${win.activeN}: ${fmt(win.curAo, 1)}</text>`
+        : "";
+      const xLbl = xLabels(n, x, w, h, m, (i) => (i === n - 1 ? "Mới" : `-${n - 1 - i}`));
+      el.innerHTML = svg(w, h, label,
+        f.g +
+        `<rect x="${shadeX.toFixed(1)}" y="${m.t}" width="${shadeW.toFixed(1)}" height="${h - m.t - m.b}" fill="var(--band)" rx="4"/>` +
+        (win.activeStart > 0 ? `<line x1="${shadeX.toFixed(1)}" x2="${shadeX.toFixed(1)}" y1="${m.t}" y2="${yBase}" stroke="var(--s1)" stroke-width="1" stroke-dasharray="3 3" opacity=".45"/>` : "") +
+        bars + prevLine + curLine + cross(h, m) +
+        (aoPath ? `<path d="${aoPath}" fill="none" stroke="${accent}" stroke-width="2.2" stroke-linejoin="round"/>` : "") +
+        xLbl);
+      hover(el, w, h, m, pts.map((_, i) => x(i)), (i) => {
+        const p = pts[i];
+        return `Lượt ${i + 1}/${n} (${p.inActive ? `trong ${win.activeN} lượt gần nhất` : "trước đó"})\nThời gian: ${fmt(p.eff)}${p.pen === 1 ? " (+2)" : ""}\nAo${win.activeN}: ${fmt(p.ao, 1)}`;
+      });
+    });
+  }
+
+  // Biểu đồ đa đường theo ngày + cột số lượt giải mỗi ngày (dual-axis)
+  function dailyCombo(el, days) {
+    if (!days.length) { el.innerHTML = `<p class="muted">Chưa có dữ liệu theo ngày.</p>`; return; }
+    const timeVals = days.flatMap((d) => [d.best, d.mean, d.ao12, d.ao100]).filter((v) => v != null && isFinite(v));
+    if (!timeVals.length) { el.innerHTML = `<p class="muted">Chưa có lượt hợp lệ để vẽ xu hướng ngày.</p>`; return; }
+    draw(el, (w) => {
+      const h = 280, m = { l: 44, r: 38, t: 26, b: 28 };
+      const lo = Math.min(...timeVals), hi = Math.max(...timeVals), pad = (hi - lo) * 0.1 || 500;
+      const f = frame(w, h, Math.max(0, lo - pad), hi + pad, m, "giây");
+      const n = days.length, plotW = w - m.l - m.r, plotH = h - m.t - m.b;
+      const x = (i) => (n === 1 ? m.l + plotW / 2 : m.l + 12 + (i / (n - 1)) * (plotW - 24));
+      const maxC = Math.max(...days.map((d) => d.count), 1);
+      const bw = Math.min(20, Math.max(3, (plotW / Math.max(n, 1)) * 0.55));
+      const bars = days.map((d, i) => {
+        const bh = Math.max(2, (d.count / maxC) * (plotH * 0.36));
+        return `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${(h - m.b - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="var(--s1)" opacity=".16"/>`;
+      }).join("");
+      const rAxis = `<text x="${w - m.r + 6}" y="${m.t - 9}" text-anchor="start">lượt</text>` +
+        `<text x="${w - m.r + 6}" y="${(h - m.b - plotH * 0.36 + 4).toFixed(1)}" text-anchor="start">${maxC}</text>` +
+        `<text x="${w - m.r + 6}" y="${h - m.b + 4}" text-anchor="start">0</text>`;
+      const line = (key, col, sw = 2, dash = "") => {
+        let d = "", on = false;
+        days.forEach((p, i) => {
+          const v = p[key];
+          if (v == null || !isFinite(v)) { on = false; return; }
+          d += `${on ? "L" : "M"}${x(i).toFixed(1)},${f.y(v).toFixed(1)}`;
+          on = true;
+        });
+        return d ? `<path d="${d}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round"${dash ? ` stroke-dasharray="${dash}"` : ""}/>` : "";
+      };
+      const bestDots = days.map((d, i) => (d.best != null && isFinite(d.best) ? `<circle cx="${x(i).toFixed(1)}" cy="${f.y(d.best).toFixed(1)}" r="${n > 35 ? 2.5 : 3.5}" fill="var(--s2)" stroke="var(--surface)" stroke-width="1"/>` : "")).join("");
+      el.innerHTML = svg(w, h, `Xu hướng theo ngày trên ${n} ngày tập`,
+        f.g + rAxis + bars + cross(h, m) +
+        line("ao100", "#7c3aed", 1.8, "5 3") +
+        line("ao12", "#009b48", 1.8) +
+        line("mean", "var(--s1)", 2) +
+        line("best", "var(--s2)", 1.4) +
+        bestDots +
+        xLabels(n, x, w, h, m, (i) => dm(days[i].ts)));
+      hover(el, w, h, m, days.map((_, i) => x(i)), (i) => {
+        const d = days[i];
+        const parts = [`Ngày ${d.day.split("-").reverse().join("/")}`, `Số lượt: ${d.count}`, `Trung bình: ${fmt(d.mean, 1)} | Best: ${fmt(d.best)}`];
+        if (d.ao12 != null) parts.push(`Ao12 ngày: ${fmt(d.ao12, 1)}`);
+        if (d.ao100 != null) parts.push(`Ao100: ${fmt(d.ao100, 1)}`);
+        return parts.join("\n");
+      });
+    });
+  }
+
+  root.Charts = { progress, solves, columns, calendar, aoWindow, dailyCombo, axisSec, esc, hideTip };
 })(window);
 </script>
 <script>
@@ -694,6 +865,14 @@ window.HAITAY_CONFIG = {
   const span = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ ${m % 60} phút`; };
   const vi = String, sticker = (t) => (t ? `<span class="sticker" style="background:${esc(t.color)}"></span>` : `<span class="sticker none"></span>`);
   const inTopic = (id) => data.sessions.filter((s) => (s.topicId || NONE) === id);
+  try { const saved = localStorage.getItem("haitay-theme"); if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved; } catch (e) {}
+  const isDark = () => document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  function toggleTheme() {
+    const next = isDark() ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("haitay-theme", next); } catch (e) {}
+    const b = $("#theme"); if (b) b.textContent = next === "dark" ? "☀ Sáng" : "☾ Tối";
+  }
   function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 5000); }
   async function attempt(fn) { try { return await fn(); } catch (e) { toast(e.message); throw e; } }
   async function reload() { data = await store.load(); if (view !== NONE && !data.topics.some((t) => t.id === view)) view = data.topics[0] ? data.topics[0].id : NONE; render(); }
@@ -729,12 +908,13 @@ window.HAITAY_CONFIG = {
     C.hideTip();
     const loose = inTopic(NONE).length;
     $("#app").innerHTML = `<header class="top"><div class="in"><div class="row"><span class="brand grow">Haitay</span>
-        <button class="primary" id="pull">Cập nhật từ thiết bị</button><span class="muted small me">${esc(me)}</span><button class="plain" id="out">Đăng xuất</button></div>
+        <button class="primary" id="pull">Cập nhật từ thiết bị</button><button class="plain" id="theme" aria-label="Đổi giao diện sáng tối">${isDark() ? "☀ Sáng" : "☾ Tối"}</button><span class="muted small me">${esc(me)}</span><button class="plain" id="out">Đăng xuất</button></div>
         <nav aria-label="Chủ đề">${data.topics.map((t) => `<button data-v="${t.id}" ${view === t.id ? 'aria-current="page"' : ""}>${sticker(t)}${esc(t.name)}</button>`).join("")}
         ${loose || view === NONE ? `<button data-v="${NONE}" ${view === NONE ? 'aria-current="page"' : ""}>${sticker()}Chưa phân loại (${loose})</button>` : ""}
         <button id="add">+ Chủ đề mới</button></nav></div></header><main></main>`;
     document.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { view = b.dataset.v; more = false; render(); }; });
     $("#add").onclick = async () => { const n = await ask("Chủ đề mới", "Ví dụ: 5x5, Megaminx, 3x3 một tay", "", "Tạo chủ đề"); if (n) await attempt(async () => { view = (await store.addTopic(n)).id; await reload(); }); };
+    $("#theme").onclick = toggleTheme;
     $("#out").onclick = async () => { await store.signOut(); login(); };
     $("#pull").onclick = importFlow;
     view === NONE ? loosePage($("main")) : topicPage($("main"), data.topics.find((t) => t.id === view));
@@ -755,20 +935,33 @@ window.HAITAY_CONFIG = {
       main.innerHTML = head + `<div class="panel"><h2>${all.length ? "Không có lượt nào trong khoảng này" : "Chủ đề này chưa có session nào"}</h2><p class="muted">${all.length ? "Chọn khoảng dài hơn để xem lại." : "Tập xong, bấm nút Đồng bộ trên Haitay rồi bấm “Cập nhật từ thiết bị” ở góc trên."}</p></div>`;
       return wire();
     }
-    const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.ms));
-    const timed = rows.filter((r) => r.mean != null), diff = a.formBefore == null ? null : a.form - a.formBefore;
+    const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.eff));
+    const w5 = S.recentWindow(list, 10, 5), w12 = S.recentWindow(list, 20, 12), days = S.dailyTrend(list);
+    const deltaText = (w) => {
+      if (w.curAo == null) return `Cần tối thiểu ${w.activeN} lượt`;
+      if (w.prevAo == null || !isFinite(w.curAo) || !isFinite(w.prevAo)) return `Ao${w.activeN} hiện tại: ${fmt(w.curAo, 1)}`;
+      const d = w.curAo - w.prevAo;
+      return Math.abs(d) < 10 ? `Ngang mức trước (${fmt(w.curAo, 1)})` : `${d < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(d), 1)}s so với trước (${fmt(w.prevAo, 1)} → ${fmt(w.curAo, 1)})`;
+    };
+    const diff = a.formBefore == null || !isFinite(a.form) || !isFinite(a.formBefore) ? null : a.form - a.formBefore;
     main.innerHTML = head + `
       <section class="mat" aria-label="Tóm tắt">
         <div class="pad"><span class="lab">Lượt nhanh nhất</span><span class="num">${fmt(a.best)}</span></div>
         <div class="lcd"><span class="lab">${a.formN ? `Phong độ: Ao${a.formN} mới nhất` : "Lượt gần nhất"}</span><div class="num">${fmt(a.formN ? a.form : tl[tl.length - 1].ms, !!a.formN)}</div>
-          <span class="lab">${diff == null ? `Cần ít nhất ${2 * (a.formN || 5)} lượt để so với trước đó` : !isFinite(diff) ? "Nhiều lượt DNF quá nên chưa so được" : Math.abs(diff) < 10 ? `Ngang với ${a.formN} lượt trước đó` : `${diff < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(diff), 1)} giây so với ${a.formN} lượt trước đó`}</span></div>
+          <span class="lab">${diff == null ? `Cần ít nhất ${2 * (a.formN || 5)} lượt để so với trước đó` : Math.abs(diff) < 10 ? `Ngang với ${a.formN} lượt trước đó` : `${diff < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(diff), 1)} giây so với ${a.formN} lượt trước đó`}</span></div>
         <div class="pad"><span class="lab">Ao5 tốt nhất</span><span class="num">${fmt(a.ao5, 1)}</span></div>
       </section>
       <section class="facts">${[["Ao12 tốt nhất", fmt(a.ao12, 1)], ["Ao100 tốt nhất", fmt(a.ao100, 1)], ["Số lượt", vi(a.solves)], ["Số session", vi(a.sessions)], ["Tổng thời gian giải", span(a.total)]].map(([l, v]) => `<div><div class="muted small">${l}</div><div class="num">${v}</div></div>`).join("")}</section>
       ${notes.length ? `<ul class="notes" aria-label="Nhận xét">${notes.map((n) => `<li class="${n.kind}"><b aria-hidden="true">${{ good: "▼", bad: "▲", flat: "=", tip: "!" }[n.kind]}</b><span>${n.text}</span></li>`).join("")}</ul>` : ""}
       <section class="panel"><div class="head"><div><h2>Tiến bộ</h2><p class="muted small">${mode === "session" ? "Mỗi điểm là một session. Bấm vào để xem từng lượt." : "Mỗi chấm mờ là một lượt giải."} Càng thấp càng nhanh.</p></div>
         <div class="seg" role="group" aria-label="Cách xem">${[["session", "Theo session"], ["solve", "Theo lượt"]].map(([k, n]) => `<button data-m="${k}" aria-pressed="${mode === k}">${n}</button>`).join("")}</div></div>
-        <div class="legend">${mode === "session" ? `<span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="a"></i>Một nửa số lượt nằm trong dải này</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span>` : `<span><i class="d" style="background:var(--dot)"></i>Từng lượt</span><span><i class="l" style="background:var(--s1)"></i>Ao12</span><span><i class="l" style="background:var(--s2)"></i>Ao100</span>`}</div><div id="c1"></div></section>
+        <div class="legend">${mode === "session" ? `<span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="a"></i>Một nửa số lượt nằm trong dải này</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span>` : `<span><i class="d" style="background:var(--dot)"></i>Từng lượt</span><span><i class="l" style="background:#009b48"></i>Ao5</span><span><i class="l" style="background:var(--s1)"></i>Ao12</span><span><i class="l" style="background:var(--s2)"></i>Ao100</span>`}</div><div id="c1"></div></section>
+      <div class="two">
+        <section class="panel"><div class="head"><div><h2>Ao5 gần nhất</h2><p class="muted small">10 lượt gần nhất (vùng tô nền: 5 lượt tính Ao5 hiện tại) · ${deltaText(w5)}</p></div></div><div id="cAo5"></div></section>
+        <section class="panel"><div class="head"><div><h2>Ao12 gần nhất</h2><p class="muted small">20 lượt gần nhất (vùng tô nền: 12 lượt tính Ao12 hiện tại) · ${deltaText(w12)}</p></div></div><div id="cAo12"></div></section>
+      </div>
+      <section class="panel"><div class="head"><div><h2>Xu hướng theo ngày</h2><p class="muted small">Số lượt giải mỗi ngày (cột nền) cùng kết quả Best, Trung bình và Ao12 trong ngày</p></div></div>
+        <div class="legend"><span><i class="a"></i>Số lượt/ngày</span><span><i class="l" style="background:var(--s1)"></i>Trung bình ngày</span><span><i class="d" style="background:var(--s2)"></i>Best ngày</span><span><i class="l" style="background:#009b48"></i>Ao12 ngày</span>${days.some((d) => d.ao100 != null) ? `<span><i class="l" style="background:#7c3aed"></i>Ao100</span>` : ""}</div><div id="cDaily"></div></section>
       <div class="two"><section class="panel"><div class="head"><div><h2>Thường giải mất bao lâu</h2><p class="muted small">Số lượt rơi vào mỗi khoảng thời gian</p></div></div><div id="c2"></div></section>
         <section class="panel"><div class="head"><div><h2>Nhịp trong một session</h2><p class="muted small">Lượt thứ mấy thì nhanh hay chậm hơn trung bình của chính session đó</p></div></div><div id="c3"></div></section></div>
       <div class="two"><section class="panel"><div class="head"><h2>Các lần phá kỷ lục</h2></div><ul class="pb">${[...rec.single].reverse().slice(0, 6).map((r) => `<li><span class="num">${fmt(r.ms)}</span><span class="muted small">${when(r.ts)}</span><span class="small">${r.by == null ? "lượt đầu tiên" : `nhanh hơn ${fmt(r.by)}`}</span></li>`).join("")}</ul></section>
@@ -776,8 +969,10 @@ window.HAITAY_CONFIG = {
       <section class="panel"><div class="head"><div><h2>Các session</h2><p class="muted small">Đánh số theo thứ tự thời gian trong chủ đề</p></div></div>${table(rows, all)}</section>`;
     wire();
     main.querySelectorAll("[data-m]").forEach((b) => { b.onclick = () => { mode = b.dataset.m; render(); }; });
-    if (!timed.length) $("#c1").innerHTML = `<p class="muted">Mọi lượt đều là DNF nên chưa vẽ được.</p>`;
-    else if (mode === "session") C.progress($("#c1"), timed, (i) => detail(timed[i].id)); else C.solves($("#c1"), tl);
+    if (mode === "session") C.progress($("#c1"), rows, (i) => detail(rows[i].id)); else C.solves($("#c1"), tl);
+    C.aoWindow($("#cAo5"), w5, { label: "Xu hướng Ao5 trong 10 lượt gần nhất", accent: "#009b48" });
+    C.aoWindow($("#cAo12"), w12, { label: "Xu hướng Ao12 trong 20 lượt gần nhất", accent: "var(--s1)" });
+    C.dailyCombo($("#cDaily"), days);
     C.columns($("#c2"), hist.bins.map((b) => ({ v: b.count, x: C.axisSec(b.from) + (b.open ? "+" : ""), text: vi(b.count), b })), { label: "Phân bố thời gian giải", tipText: (i) => { const b = hist.bins[i]; return `${b.open ? `Từ ${C.axisSec(b.from)} giây trở lên` : `${C.axisSec(b.from)} đến ${C.axisSec(b.to)} giây`}\n${b.count} lượt (${Math.round((b.count / a.solves) * 100)} %)`; } });
     if (ws.length >= 2) C.columns($("#c3"), ws.map((g) => ({ v: g.diff, x: g.label, text: `${g.diff > 0 ? "+" : "−"}${(Math.abs(g.diff) / 1000).toFixed(2)}`, always: true })), { label: "Chênh lệch so với trung bình session, theo vị trí lượt", every: 1, colorOf: (b) => (b.v > 0 ? "var(--s2)" : "var(--s1)"), tipText: (i) => `Lượt ${ws[i].label}: ${ws[i].diff > 0 ? "chậm" : "nhanh"} hơn ${(Math.abs(ws[i].diff) / 1000).toFixed(2)} giây\nTính từ ${ws[i].sessions} session` });
     else $("#c3").innerHTML = `<p class="muted">Cần ít nhất 3 session có từ 12 lượt trở lên.</p>`;
@@ -810,12 +1005,13 @@ window.HAITAY_CONFIG = {
   const sure = (title, text, go) => form(`<h2>${esc(title)}</h2><p>${esc(text)}</p><form class="row end"><button type="button" data-x>Thôi</button><button class="danger">${go}</button></form>`, () => true);
 
   function detail(id) {
-    const s = data.sessions.find((x) => x.id === id), r = S.sessionStats(s), l = S.live(s).filter((x) => isFinite(S.eff(x))), pens = ["Không", "+2", "DNF"];
+    const s = data.sessions.find((x) => x.id === id), r = S.sessionStats(s), l = S.live(s), fl = l.filter((x) => isFinite(S.eff(x)));
+    const penLab = (p) => (p === 1 ? "+2" : p === 2 ? "DNF" : "OK");
     const d = open(`<div class="row"><h2 class="grow">Session ${when(s.startedAt)}</h2><button data-x>Đóng</button></div>
       <div class="facts" style="padding:0">${[["Lượt", r.count], ["Trung bình", fmt(r.mean, 1)], ["Nhanh nhất", fmt(r.best)], ["Ao5 tốt nhất", fmt(r.ao5, 1)], ["Ao12 tốt nhất", fmt(r.ao12, 1)]].map(([a, b]) => `<div><div class="muted small">${a}</div><div class="num">${b}</div></div>`).join("")}</div>
       <div id="cd"></div><div class="row"><label class="row">Chủ đề <select>${options(s.topicId || NONE)}</select></label><span class="grow"></span><button class="danger" id="ds">Xóa session</button></div>
-      <div class="tw"><table><thead><tr><th>Lượt</th><th>Thời gian</th><th>Lúc</th><th>Phạt</th><th></th></tr></thead><tbody>${s.solves.map((x, i) => `<tr class="${x.del ? "off" : ""}"><td>${i + 1}</td><td class="num">${fmt(S.eff(x))}${x.pen === 1 ? "+" : x.pen === 2 ? ` <span class="muted">(${fmt(x.ms)})</span>` : ""}</td><td>${when(x.ts).slice(11)}</td><td><button class="link" data-pen="${x.seq}" aria-label="Phạt lượt ${i + 1}: ${pens[x.pen || 0]}. Bấm để đổi" ${x.del ? "disabled" : ""}>${pens[x.pen || 0]}</button></td><td><button class="link" data-q="${x.seq}">${x.del ? "Lấy lại" : "Bỏ lượt"}</button></td></tr>`).join("")}</tbody></table></div>`);
-    if (l.length) C.columns($("#cd"), l.map((x) => ({ v: S.eff(x), x: s.solves.indexOf(x) + 1 })), { h: 190, axis: "giây", label: "Thời gian từng lượt trong session", ref: { v: r.mean, text: `Trung bình ${fmt(r.mean, 1)}` }, tipText: (i) => `Lượt ${s.solves.indexOf(l[i]) + 1}: ${fmt(S.eff(l[i]))}${l[i].pen === 1 ? " (đã phạt +2)" : ""}` });
+      <div class="tw"><table><thead><tr><th>Lượt</th><th>Thời gian</th><th>Lúc</th><th>Trạng thái</th><th></th></tr></thead><tbody>${s.solves.map((x, i) => `<tr class="${x.del ? "off" : ""}"><td>${i + 1}</td><td class="num">${fmt(S.eff(x))}${x.pen === 1 ? "+" : ""}</td><td>${when(x.ts).slice(11)}</td><td><button class="link" data-pen="${x.seq}">${penLab(x.pen || 0)}</button></td><td><button class="link" data-q="${x.seq}">${x.del ? "Lấy lại" : "Bỏ lượt"}</button></td></tr>`).join("")}</tbody></table></div>`);
+    if (fl.length) C.columns($("#cd"), fl.map((x, i) => ({ v: S.eff(x), x: i + 1, ms: S.eff(x) })), { h: 190, axis: "giây", label: "Thời gian từng lượt trong session", ref: { v: r.mean, text: `Trung bình ${fmt(r.mean, 1)}` }, tipText: (i) => `Lượt ${s.solves.indexOf(fl[i]) + 1}: ${fmt(S.eff(fl[i]))}` });
     $("[data-x]", d).onclick = closeDlg;
     $("select", d).onchange = (e) => attempt(async () => { await store.moveSession(id, e.target.value === NONE ? null : e.target.value); closeDlg(); toast("Đã chuyển session"); await reload(); });
     $("#ds").onclick = async () => { if (await sure("Xóa session này?", `${s.solves.length} lượt sẽ mất hẳn khỏi cloud, không lấy lại được.`, "Xóa session")) await attempt(async () => { await store.deleteSession(id); await reload(); }); };
@@ -847,24 +1043,34 @@ window.HAITAY_CONFIG = {
 
   function choose(link, got) {
     const list = got.sessions.filter((s) => s.solves.length);
-    if (!list.length) { link.close(); const d = open(`<h2>Không có gì mới</h2><p>Mọi lượt trên ${esc(got.info.deviceId)} đều đã được cập nhật trước đó.</p><div class="row end"><button class="primary" data-x>Xong</button></div>`); $("[data-x]", d).onclick = closeDlg; return; }
+    if (!list.length) {
+      if (got.hasRecords && got.last) link.ack(got.last).catch(() => {});
+      link.close();
+      const d = open(`<h2>Không có gì mới</h2><p>Mọi lượt trên ${esc(got.info.deviceId)} đều đã được cập nhật trước đó.</p><div class="row end"><button class="primary" data-x>Xong</button></div>`);
+      $("[data-x]", d).onclick = closeDlg;
+      return;
+    }
     list.forEach((s) => { s.r = S.sessionStats(s); s.pick = s.r.mean ? guess(s.r.mean) : NONE; });
     const d = open(`<div><h2>${list.length} session trên ${esc(got.info.deviceId)}</h2><p class="muted">Chọn chủ đề cho từng session. Chưa nhớ ra thì cứ để Chưa phân loại, sau này chuyển cũng được.</p></div>
       <div>${list.map((s, i) => `<div class="imp"><div><b>${s.estimated ? `<input type="datetime-local" data-t="${i}" value="${local(s.startedAt)}" aria-label="Giờ bắt đầu">` : when(s.startedAt)}</b><div class="muted small">${s.r.count} lượt, trung bình ${fmt(s.r.mean, 1)}, nhanh nhất ${fmt(s.r.best)}${s.pick !== NONE ? ". Chủ đề gợi ý theo tốc độ" : ""}${s.estimated ? ". Máy bị mất giờ, hãy sửa lại cho đúng" : ""}</div></div><select data-i="${i}" aria-label="Chủ đề">${options(s.pick, `<option value="drop">Vứt, không lưu</option>`)}</select></div>`).join("")}</div>
+      <label class="row small"><input type="checkbox" id="wipeAfter"> Chuyển người dùng sau khi lưu (xóa sạch bộ nhớ máy cho người kế tiếp)</label>
       <p class="small" id="warn"></p><div class="row end"><button id="keep">Để nguyên trên máy</button><button class="primary" id="go">Cập nhật tất cả</button></div>`);
     const warn = () => { const n = list.filter((s) => s.pick === "drop").length; $("#warn").textContent = n ? `${n} session sẽ bị xóa khỏi máy mà không lưu lại ở đâu.` : "Lưu xong lên cloud thì dữ liệu này mới được xóa khỏi máy."; $("#warn").className = n ? "small err" : "small muted"; };
     warn();
     d.querySelectorAll("select").forEach((x) => { x.onchange = () => { list[+x.dataset.i].pick = x.value; warn(); }; });
     $("#keep").onclick = () => { link.close(); closeDlg(); toast("Chưa cập nhật gì. Dữ liệu vẫn nguyên trên máy."); };
     $("#go").onclick = async () => {
-      const go = $("#go"), keep = $("#keep"); go.disabled = keep.disabled = true; go.textContent = "Đang lưu lên cloud…";
+      const go = $("#go"), keep = $("#keep"), doWipe = $("#wipeAfter").checked; go.disabled = keep.disabled = true; go.textContent = "Đang lưu lên cloud…";
       d.querySelectorAll("[data-t]").forEach((x) => { const s = list[+x.dataset.t], t = Math.floor(new Date(x.value).getTime() / 1000); if (t && Math.abs(t - s.startedAt) >= 60) { const k = t - s.startedAt; s.solves.forEach((y) => { y.ts += k; }); s.startedAt = t; s.estimated = false; } });
       const save = list.filter((s) => s.pick !== "drop").map((s) => ({ ...s, topicId: s.pick === NONE ? null : s.pick }));
       let added;
       try { added = save.length ? await store.importAll(save) : 0; }
       catch (e) { $("#warn").textContent = `${e.message} Chưa lưu được nên máy vẫn giữ nguyên dữ liệu.`; $("#warn").className = "small err"; go.disabled = keep.disabled = false; go.textContent = "Thử lại"; return; }
       let msg = `Đã cập nhật ${added} lượt từ ${save.length} session.`;
-      try { await link.ack(got.last); } catch (e) { msg += " Máy chưa nhận được xác nhận, lần sau nó sẽ gửi lại và không bị trùng."; }
+      try {
+        await link.ack(got.last);
+        if (doWipe && link.wipe) { await link.wipe(); msg += " Đã xóa sạch bộ nhớ máy cho người dùng kế tiếp."; }
+      } catch (e) { msg += " Máy chưa nhận được xác nhận, lần sau nó sẽ gửi lại và không bị trùng."; }
       link.close(); closeDlg(); const f = save.find((s) => s.topicId); if (f) view = f.topicId; toast(msg); await reload();
     };
   }
