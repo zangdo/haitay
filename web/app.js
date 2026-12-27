@@ -68,13 +68,13 @@
       main.innerHTML = head + `<div class="panel"><h2>${all.length ? "Không có lượt nào trong khoảng này" : "Chủ đề này chưa có session nào"}</h2><p class="muted">${all.length ? "Chọn khoảng dài hơn để xem lại." : "Tập xong, bấm nút Đồng bộ trên Haitay rồi bấm “Cập nhật từ thiết bị” ở góc trên."}</p></div>`;
       return wire();
     }
-    const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.eff));
-    const diff = a.formBefore == null || !isFinite(a.form) || !isFinite(a.formBefore) ? null : a.form - a.formBefore;
+    const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.ms));
+    const timed = rows.filter((r) => r.mean != null), diff = a.formBefore == null ? null : a.form - a.formBefore;
     main.innerHTML = head + `
       <section class="mat" aria-label="Tóm tắt">
         <div class="pad"><span class="lab">Lượt nhanh nhất</span><span class="num">${fmt(a.best)}</span></div>
         <div class="lcd"><span class="lab">${a.formN ? `Phong độ: Ao${a.formN} mới nhất` : "Lượt gần nhất"}</span><div class="num">${fmt(a.formN ? a.form : tl[tl.length - 1].ms, !!a.formN)}</div>
-          <span class="lab">${diff == null ? `Cần ít nhất ${2 * (a.formN || 5)} lượt để so với trước đó` : Math.abs(diff) < 10 ? `Ngang với ${a.formN} lượt trước đó` : `${diff < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(diff), 1)} giây so với ${a.formN} lượt trước đó`}</span></div>
+          <span class="lab">${diff == null ? `Cần ít nhất ${2 * (a.formN || 5)} lượt để so với trước đó` : !isFinite(diff) ? "Nhiều lượt DNF quá nên chưa so được" : Math.abs(diff) < 10 ? `Ngang với ${a.formN} lượt trước đó` : `${diff < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(diff), 1)} giây so với ${a.formN} lượt trước đó`}</span></div>
         <div class="pad"><span class="lab">Ao5 tốt nhất</span><span class="num">${fmt(a.ao5, 1)}</span></div>
       </section>
       <section class="facts">${[["Ao12 tốt nhất", fmt(a.ao12, 1)], ["Ao100 tốt nhất", fmt(a.ao100, 1)], ["Số lượt", vi(a.solves)], ["Số session", vi(a.sessions)], ["Tổng thời gian giải", span(a.total)]].map(([l, v]) => `<div><div class="muted small">${l}</div><div class="num">${v}</div></div>`).join("")}</section>
@@ -89,7 +89,8 @@
       <section class="panel"><div class="head"><div><h2>Các session</h2><p class="muted small">Đánh số theo thứ tự thời gian trong chủ đề</p></div></div>${table(rows, all)}</section>`;
     wire();
     main.querySelectorAll("[data-m]").forEach((b) => { b.onclick = () => { mode = b.dataset.m; render(); }; });
-    if (mode === "session") C.progress($("#c1"), rows, (i) => detail(rows[i].id)); else C.solves($("#c1"), tl);
+    if (!timed.length) $("#c1").innerHTML = `<p class="muted">Mọi lượt đều là DNF nên chưa vẽ được.</p>`;
+    else if (mode === "session") C.progress($("#c1"), timed, (i) => detail(timed[i].id)); else C.solves($("#c1"), tl);
     C.columns($("#c2"), hist.bins.map((b) => ({ v: b.count, x: C.axisSec(b.from) + (b.open ? "+" : ""), text: vi(b.count), b })), { label: "Phân bố thời gian giải", tipText: (i) => { const b = hist.bins[i]; return `${b.open ? `Từ ${C.axisSec(b.from)} giây trở lên` : `${C.axisSec(b.from)} đến ${C.axisSec(b.to)} giây`}\n${b.count} lượt (${Math.round((b.count / a.solves) * 100)} %)`; } });
     if (ws.length >= 2) C.columns($("#c3"), ws.map((g) => ({ v: g.diff, x: g.label, text: `${g.diff > 0 ? "+" : "−"}${(Math.abs(g.diff) / 1000).toFixed(2)}`, always: true })), { label: "Chênh lệch so với trung bình session, theo vị trí lượt", every: 1, colorOf: (b) => (b.v > 0 ? "var(--s2)" : "var(--s1)"), tipText: (i) => `Lượt ${ws[i].label}: ${ws[i].diff > 0 ? "chậm" : "nhanh"} hơn ${(Math.abs(ws[i].diff) / 1000).toFixed(2)} giây\nTính từ ${ws[i].sessions} session` });
     else $("#c3").innerHTML = `<p class="muted">Cần ít nhất 3 session có từ 12 lượt trở lên.</p>`;
@@ -122,13 +123,12 @@
   const sure = (title, text, go) => form(`<h2>${esc(title)}</h2><p>${esc(text)}</p><form class="row end"><button type="button" data-x>Thôi</button><button class="danger">${go}</button></form>`, () => true);
 
   function detail(id) {
-    const s = data.sessions.find((x) => x.id === id), r = S.sessionStats(s), l = S.live(s), fl = l.filter((x) => isFinite(S.eff(x)));
-    const penLab = (p) => (p === 1 ? "+2" : p === 2 ? "DNF" : "OK");
+    const s = data.sessions.find((x) => x.id === id), r = S.sessionStats(s), l = S.live(s).filter((x) => isFinite(S.eff(x))), pens = ["Không", "+2", "DNF"];
     const d = open(`<div class="row"><h2 class="grow">Session ${when(s.startedAt)}</h2><button data-x>Đóng</button></div>
       <div class="facts" style="padding:0">${[["Lượt", r.count], ["Trung bình", fmt(r.mean, 1)], ["Nhanh nhất", fmt(r.best)], ["Ao5 tốt nhất", fmt(r.ao5, 1)], ["Ao12 tốt nhất", fmt(r.ao12, 1)]].map(([a, b]) => `<div><div class="muted small">${a}</div><div class="num">${b}</div></div>`).join("")}</div>
       <div id="cd"></div><div class="row"><label class="row">Chủ đề <select>${options(s.topicId || NONE)}</select></label><span class="grow"></span><button class="danger" id="ds">Xóa session</button></div>
-      <div class="tw"><table><thead><tr><th>Lượt</th><th>Thời gian</th><th>Lúc</th><th>Trạng thái</th><th></th></tr></thead><tbody>${s.solves.map((x, i) => `<tr class="${x.del ? "off" : ""}"><td>${i + 1}</td><td class="num">${fmt(S.eff(x))}${x.pen === 1 ? "+" : ""}</td><td>${when(x.ts).slice(11)}</td><td><button class="link" data-pen="${x.seq}">${penLab(x.pen || 0)}</button></td><td><button class="link" data-q="${x.seq}">${x.del ? "Lấy lại" : "Bỏ lượt"}</button></td></tr>`).join("")}</tbody></table></div>`);
-    if (fl.length) C.columns($("#cd"), fl.map((x, i) => ({ v: S.eff(x), x: i + 1, ms: S.eff(x) })), { h: 190, axis: "giây", label: "Thời gian từng lượt trong session", ref: { v: r.mean, text: `Trung bình ${fmt(r.mean, 1)}` }, tipText: (i) => `Lượt ${s.solves.indexOf(fl[i]) + 1}: ${fmt(S.eff(fl[i]))}` });
+      <div class="tw"><table><thead><tr><th>Lượt</th><th>Thời gian</th><th>Lúc</th><th>Phạt</th><th></th></tr></thead><tbody>${s.solves.map((x, i) => `<tr class="${x.del ? "off" : ""}"><td>${i + 1}</td><td class="num">${fmt(S.eff(x))}${x.pen === 1 ? "+" : x.pen === 2 ? ` <span class="muted">(${fmt(x.ms)})</span>` : ""}</td><td>${when(x.ts).slice(11)}</td><td><button class="link" data-pen="${x.seq}" aria-label="Phạt lượt ${i + 1}: ${pens[x.pen || 0]}. Bấm để đổi" ${x.del ? "disabled" : ""}>${pens[x.pen || 0]}</button></td><td><button class="link" data-q="${x.seq}">${x.del ? "Lấy lại" : "Bỏ lượt"}</button></td></tr>`).join("")}</tbody></table></div>`);
+    if (l.length) C.columns($("#cd"), l.map((x) => ({ v: S.eff(x), x: s.solves.indexOf(x) + 1 })), { h: 190, axis: "giây", label: "Thời gian từng lượt trong session", ref: { v: r.mean, text: `Trung bình ${fmt(r.mean, 1)}` }, tipText: (i) => `Lượt ${s.solves.indexOf(l[i]) + 1}: ${fmt(S.eff(l[i]))}${l[i].pen === 1 ? " (đã phạt +2)" : ""}` });
     $("[data-x]", d).onclick = closeDlg;
     $("select", d).onchange = (e) => attempt(async () => { await store.moveSession(id, e.target.value === NONE ? null : e.target.value); closeDlg(); toast("Đã chuyển session"); await reload(); });
     $("#ds").onclick = async () => { if (await sure("Xóa session này?", `${s.solves.length} lượt sẽ mất hẳn khỏi cloud, không lấy lại được.`, "Xóa session")) await attempt(async () => { await store.deleteSession(id); await reload(); }); };

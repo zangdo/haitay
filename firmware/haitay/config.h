@@ -3,11 +3,12 @@
 #pragma once
 #include <stdint.h>
 
-#define FW_VERSION "1.2.8"
+#define FW_VERSION "1.3.0"
 
 // ---- chân (chữ trên bo in là D32, D27...) ----
 const uint8_t PIN_PAD_L = 32, PIN_PAD_R = 27;                    // dây từ pad mica, cắm thẳng, không điện trở kéo
 const uint8_t PIN_DISCARD = 25, PIN_SESSION = 26, PIN_SYNC = 13; // nút nối xuống GND
+const uint8_t PIN_PENALTY = 33;                                  // nút thứ tư: phạt +2 / DNF, cũng nối xuống GND. Chưa cắm thì thôi, không sao
 const uint8_t PIN_BOOT = 0;                                      // nút BOOT có sẵn trên bo, cũng là Đồng bộ. Đừng giữ nó lúc cắm điện
 const int8_t PIN_TFT_CS = 5, PIN_TFT_RST = 17, PIN_TFT_DC = 16;
 const uint32_t TFT_HZ = 10000000;                                // tốc độ gửi hình; dây cắm dài mà để 40 MHz thì màn dễ trắng xóa

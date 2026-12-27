@@ -68,11 +68,20 @@
         if (rows.length < 1000) return out;
       }
     }
+    // Cloud tạo từ bản cũ chưa có cột phạt: vẫn xem được mọi thứ, chỉ chưa ghi được phạt.
+    async solves() {
+      const cols = "session_id,seq,time_ms,ts,deleted", by = ["session_id", "seq"];
+      try { const rows = await this.all("solves", cols + ",penalty", ...by); this.noPenalty = false; return rows; }
+      catch (e) { if (!/penalty/i.test(e.message)) throw e; }
+      this.noPenalty = true;
+      return this.all("solves", cols, ...by);
+    }
+    needPenalty() { if (this.noPenalty) throw new Error("Cloud chưa ghi được phạt +2 / DNF. Mở SQL Editor trên Supabase, chạy lại file cloud/schema.sql rồi tải lại trang."); }
     async load() {
       const [topics, ss, sv] = await Promise.all([
         this.all("topics", "id,name,color", "created_at", "id"),
         this.all("sessions", "id,topic_id,device_id,first_seq,started_at,estimated", "started_at", "id"),
-        this.all("solves", "session_id,seq,time_ms,ts,deleted,penalty", "session_id", "seq"),
+        this.solves(),
       ]);
       const map = new Map(ss.map((s) => [s.id, { id: s.id, topicId: s.topic_id, deviceId: s.device_id, firstSeq: s.first_seq, startedAt: s.started_at, estimated: s.estimated, solves: [] }]));
       sv.forEach((x) => { const s = map.get(x.session_id); if (s) s.solves.push({ seq: x.seq, ms: x.time_ms, ts: x.ts, del: x.deleted, pen: x.penalty || 0 }); });
@@ -85,9 +94,10 @@
     async moveSession(id, topicId) { this.check(await this.sb.from("sessions").update({ topic_id: topicId }).eq("id", id)); }
     async deleteSession(id) { this.check(await this.sb.from("sessions").delete().eq("id", id)); }
     async setDeleted(session, seq, del) { this.check(await this.sb.from("solves").update({ deleted: del }).eq("session_id", session.id).eq("seq", seq)); }
-    async setPenalty(session, seq, pen) { this.check(await this.sb.from("solves").update({ penalty: pen }).eq("session_id", session.id).eq("seq", seq)); }
+    async setPenalty(session, seq, pen) { this.needPenalty(); this.check(await this.sb.from("solves").update({ penalty: pen }).eq("session_id", session.id).eq("seq", seq)); }
     // Một lệnh, một giao dịch: hoặc vào hết, hoặc không vào gì. Trả về rồi mới được ACK thiết bị.
     async importAll(list) {
+      if (list.some((s) => s.solves.some((x) => x.pen))) this.needPenalty();
       return this.check(await this.sb.rpc("import_sessions", {
         p: list.map((s) => ({ device_id: s.deviceId, first_seq: s.firstSeq, topic_id: s.topicId, started_at: s.startedAt, estimated: s.estimated, solves: s.solves.map((x) => [x.seq, x.ms, x.ts, x.del, x.pen || 0]) })),
       }));
