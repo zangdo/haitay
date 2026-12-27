@@ -146,6 +146,45 @@ function packRec(seq, ms, ts, session, flags) {
       assert.strictEqual(st.ao5, 9830);
       return `best=${st.best}, mean=${st.mean}, ao5=${st.ao5}`;
     }],
+    ["Q11", "Stats.recentWindow returns 10/5 Ao5 and 20/12 Ao12 shaded windows", () => {
+      const solves = Array.from({ length: 25 }, (_, i) => ({
+        seq: i + 1, ms: 20000 - i * 100, ts: 1798000000 + i * 30, del: false, pen: 0,
+      }));
+      const ss = [{ id: "s1", topicId: "t1", startedAt: 1798000000, estimated: false, solves }];
+      const w5 = Stats.recentWindow(ss, 10, 5);
+      const w12 = Stats.recentWindow(ss, 20, 12);
+      assert.strictEqual(w5.points.length, 10);
+      assert.strictEqual(w5.activeStart, 5);
+      assert.strictEqual(w5.points.filter((p) => p.inActive).length, 5);
+      assert.ok(w5.curAo < w5.prevAo, `expected improving Ao5: ${w5.prevAo} -> ${w5.curAo}`);
+      assert.strictEqual(w12.points.length, 20);
+      assert.strictEqual(w12.activeStart, 8);
+      assert.strictEqual(w12.points.filter((p) => p.inActive).length, 12);
+      assert.ok(w12.curAo < w12.prevAo, `expected improving Ao12: ${w12.prevAo} -> ${w12.curAo}`);
+      return `Ao5 ${w5.prevAo}->${w5.curAo}, Ao12 ${w12.prevAo}->${w12.curAo}`;
+    }],
+    ["Q12", "Stats.dailyTrend aggregates count, best, mean, ao12 per day and handles DNF-only day", () => {
+      const d1 = 1798000000, d2 = d1 + 86400;
+      const ss = [
+        {
+          id: "s1", topicId: "t1", startedAt: d1, estimated: false,
+          solves: Array.from({ length: 12 }, (_, i) => ({ seq: i + 1, ms: 15000 + i * 100, ts: d1 + i * 20, del: false, pen: 0 })),
+        },
+        {
+          id: "s2", topicId: "t1", startedAt: d2, estimated: false,
+          solves: [{ seq: 13, ms: 14000, ts: d2, del: false, pen: 2 }], // DNF-only day
+        },
+      ];
+      const days = Stats.dailyTrend(ss);
+      assert.strictEqual(days.length, 2);
+      assert.strictEqual(days[0].count, 12);
+      assert.strictEqual(days[0].best, 15000);
+      assert.ok(days[0].ao12 != null && isFinite(days[0].ao12));
+      assert.strictEqual(days[1].count, 1);
+      assert.strictEqual(days[1].best, null);
+      assert.strictEqual(days[1].mean, null);
+      return `day1=${days[0].count} solves (ao12=${days[0].ao12}), day2=DNF-safe`;
+    }],
   ];
 
   for (const [id, desc, fn] of checks) {

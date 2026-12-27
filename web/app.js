@@ -69,6 +69,13 @@
       return wire();
     }
     const a = S.summary(list), tl = S.timeline(list), rows = list.map((s) => ({ ...s, ...S.sessionStats(s) })), rec = S.records(list), notes = S.insights(list, now()), ws = S.withinSession(list), hist = S.histogram(tl.map((x) => x.eff));
+    const w5 = S.recentWindow(list, 10, 5), w12 = S.recentWindow(list, 20, 12), days = S.dailyTrend(list);
+    const deltaText = (w) => {
+      if (w.curAo == null) return `Cần tối thiểu ${w.activeN} lượt`;
+      if (w.prevAo == null || !isFinite(w.curAo) || !isFinite(w.prevAo)) return `Ao${w.activeN} hiện tại: ${fmt(w.curAo, 1)}`;
+      const d = w.curAo - w.prevAo;
+      return Math.abs(d) < 10 ? `Ngang mức trước (${fmt(w.curAo, 1)})` : `${d < 0 ? "▼ Nhanh hơn" : "▲ Chậm hơn"} ${fmt(Math.abs(d), 1)}s so với trước (${fmt(w.prevAo, 1)} → ${fmt(w.curAo, 1)})`;
+    };
     const diff = a.formBefore == null || !isFinite(a.form) || !isFinite(a.formBefore) ? null : a.form - a.formBefore;
     main.innerHTML = head + `
       <section class="mat" aria-label="Tóm tắt">
@@ -82,6 +89,12 @@
       <section class="panel"><div class="head"><div><h2>Tiến bộ</h2><p class="muted small">${mode === "session" ? "Mỗi điểm là một session. Bấm vào để xem từng lượt." : "Mỗi chấm mờ là một lượt giải."} Càng thấp càng nhanh.</p></div>
         <div class="seg" role="group" aria-label="Cách xem">${[["session", "Theo session"], ["solve", "Theo lượt"]].map(([k, n]) => `<button data-m="${k}" aria-pressed="${mode === k}">${n}</button>`).join("")}</div></div>
         <div class="legend">${mode === "session" ? `<span><i class="l" style="background:var(--s1)"></i>Trung bình</span><span><i class="a"></i>Một nửa số lượt nằm trong dải này</span><span><i class="d" style="background:var(--s2)"></i>Lượt nhanh nhất</span>` : `<span><i class="d" style="background:var(--dot)"></i>Từng lượt</span><span><i class="l" style="background:#009b48"></i>Ao5</span><span><i class="l" style="background:var(--s1)"></i>Ao12</span><span><i class="l" style="background:var(--s2)"></i>Ao100</span>`}</div><div id="c1"></div></section>
+      <div class="two">
+        <section class="panel"><div class="head"><div><h2>Ao5 gần nhất</h2><p class="muted small">10 lượt gần nhất (vùng tô nền: 5 lượt tính Ao5 hiện tại) · ${deltaText(w5)}</p></div></div><div id="cAo5"></div></section>
+        <section class="panel"><div class="head"><div><h2>Ao12 gần nhất</h2><p class="muted small">20 lượt gần nhất (vùng tô nền: 12 lượt tính Ao12 hiện tại) · ${deltaText(w12)}</p></div></div><div id="cAo12"></div></section>
+      </div>
+      <section class="panel"><div class="head"><div><h2>Xu hướng theo ngày</h2><p class="muted small">Số lượt giải mỗi ngày (cột nền) cùng kết quả Best, Trung bình và Ao12 trong ngày</p></div></div>
+        <div class="legend"><span><i class="a"></i>Số lượt/ngày</span><span><i class="l" style="background:var(--s1)"></i>Trung bình ngày</span><span><i class="d" style="background:var(--s2)"></i>Best ngày</span><span><i class="l" style="background:#009b48"></i>Ao12 ngày</span>${days.some((d) => d.ao100 != null) ? `<span><i class="l" style="background:#7c3aed"></i>Ao100</span>` : ""}</div><div id="cDaily"></div></section>
       <div class="two"><section class="panel"><div class="head"><div><h2>Thường giải mất bao lâu</h2><p class="muted small">Số lượt rơi vào mỗi khoảng thời gian</p></div></div><div id="c2"></div></section>
         <section class="panel"><div class="head"><div><h2>Nhịp trong một session</h2><p class="muted small">Lượt thứ mấy thì nhanh hay chậm hơn trung bình của chính session đó</p></div></div><div id="c3"></div></section></div>
       <div class="two"><section class="panel"><div class="head"><h2>Các lần phá kỷ lục</h2></div><ul class="pb">${[...rec.single].reverse().slice(0, 6).map((r) => `<li><span class="num">${fmt(r.ms)}</span><span class="muted small">${when(r.ts)}</span><span class="small">${r.by == null ? "lượt đầu tiên" : `nhanh hơn ${fmt(r.by)}`}</span></li>`).join("")}</ul></section>
@@ -90,6 +103,9 @@
     wire();
     main.querySelectorAll("[data-m]").forEach((b) => { b.onclick = () => { mode = b.dataset.m; render(); }; });
     if (mode === "session") C.progress($("#c1"), rows, (i) => detail(rows[i].id)); else C.solves($("#c1"), tl);
+    C.aoWindow($("#cAo5"), w5, { label: "Xu hướng Ao5 trong 10 lượt gần nhất", accent: "#009b48" });
+    C.aoWindow($("#cAo12"), w12, { label: "Xu hướng Ao12 trong 20 lượt gần nhất", accent: "var(--s1)" });
+    C.dailyCombo($("#cDaily"), days);
     C.columns($("#c2"), hist.bins.map((b) => ({ v: b.count, x: C.axisSec(b.from) + (b.open ? "+" : ""), text: vi(b.count), b })), { label: "Phân bố thời gian giải", tipText: (i) => { const b = hist.bins[i]; return `${b.open ? `Từ ${C.axisSec(b.from)} giây trở lên` : `${C.axisSec(b.from)} đến ${C.axisSec(b.to)} giây`}\n${b.count} lượt (${Math.round((b.count / a.solves) * 100)} %)`; } });
     if (ws.length >= 2) C.columns($("#c3"), ws.map((g) => ({ v: g.diff, x: g.label, text: `${g.diff > 0 ? "+" : "−"}${(Math.abs(g.diff) / 1000).toFixed(2)}`, always: true })), { label: "Chênh lệch so với trung bình session, theo vị trí lượt", every: 1, colorOf: (b) => (b.v > 0 ? "var(--s2)" : "var(--s1)"), tipText: (i) => `Lượt ${ws[i].label}: ${ws[i].diff > 0 ? "chậm" : "nhanh"} hơn ${(Math.abs(ws[i].diff) / 1000).toFixed(2)} giây\nTính từ ${ws[i].sessions} session` });
     else $("#c3").innerHTML = `<p class="muted">Cần ít nhất 3 session có từ 12 lượt trở lên.</p>`;

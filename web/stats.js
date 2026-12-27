@@ -117,6 +117,47 @@
     return m;
   }
 
+  // Cửa sổ N lượt gần nhất (ví dụ 10 lượt cho Ao5, 20 lượt cho Ao12) với vùng highlight activeN lượt bên phải.
+  function recentWindow(sessions, totalN, activeN) {
+    const tl = timeline(sessions);
+    if (!tl.length) return { totalN, activeN, activeStart: 0, curAo: null, prevAo: null, points: [] };
+    const start = Math.max(0, tl.length - totalN);
+    const pts = tl.slice(start);
+    const activeStart = Math.max(0, pts.length - activeN);
+    const allEff = tl.map((x) => x.eff);
+    const points = pts.map((p, i) => {
+      const idx = start + i;
+      const a = idx + 1 >= activeN ? ao(allEff.slice(idx + 1 - activeN, idx + 1), activeN) : null;
+      return { ms: p.ms, eff: p.eff, pen: p.pen, ts: p.ts, ao: a, inActive: i >= activeStart };
+    });
+    const curAo = pts.length >= activeN ? ao(pts.slice(-activeN).map((x) => x.eff), activeN) : null;
+    let prevAo = null;
+    if (pts.length >= 2 * activeN) prevAo = ao(pts.slice(0, activeN).map((x) => x.eff), activeN);
+    else if (activeStart > 0 && points[activeStart - 1].ao != null) prevAo = points[activeStart - 1].ao;
+    return { totalN, activeN, activeStart, curAo, prevAo, points };
+  }
+
+  // Tổng hợp theo ngày: mỗi ngày solve bao nhiêu lượt và kết quả (best, mean, Ao5, Ao12, Ao100) ra sao.
+  function dailyTrend(sessions) {
+    const tl = timeline(sessions);
+    const byDay = new Map();
+    tl.forEach((p) => {
+      const k = dayKey(p.ts);
+      if (!byDay.has(k)) byDay.set(k, { day: k, ts: p.ts, effs: [], ao100: null });
+      const d = byDay.get(k);
+      d.effs.push(p.eff);
+      if (p.ao100 != null) d.ao100 = p.ao100;
+    });
+    return [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).map((d) => {
+      const f = fin(d.effs);
+      return {
+        day: d.day, ts: d.ts, count: d.effs.length,
+        best: minOf(f), mean: mean(f),
+        ao5: ao(d.effs, 5), ao12: ao(d.effs, 12), ao100: d.ao100,
+      };
+    });
+  }
+
   function insights(sessions, now) {
     const out = [], D = 86400, sec = (ms) => (Math.abs(ms) / 1000).toFixed(2) + " giây";
     const pick = (a, b) => fin(sessions.filter((s) => s.startedAt > now - a * D && s.startedAt <= now - b * D).flatMap((s) => live(s).map(eff)));
@@ -150,6 +191,6 @@
     return s >= 60 ? `${Math.floor(s / 60)}:${two(s % 60)}.${c}` : `${s}.${c}`;
   }
 
-  root.Stats = { DNF, live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, insights, fmt };
+  root.Stats = { DNF, live, eff, mean, sd, quantile, ao, rolling, sessionStats, byTime, timeline, summary, records, histogram, withinSession, dayKey, perDay, recentWindow, dailyTrend, insights, fmt };
   if (typeof module !== "undefined") module.exports = root.Stats;
 })(typeof window !== "undefined" ? window : globalThis);
