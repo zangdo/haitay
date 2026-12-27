@@ -16,8 +16,8 @@
   #check { margin-top: 14px; } #check .step { font-size: 20px; font-weight: 600; } #check p + p { margin-top: 6px; }
   progress { width: 100%; height: 10px; margin-top: 10px; accent-color: var(--s1); }
   .ok { color: var(--good); font-weight: 600; } .err { font-weight: 600; }
-  #btns { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-  #btns li { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; } #btns li.on { background: var(--s1); border-color: var(--s1); color: #fff; } #btns li.on span { color: #fff; }
+  #btns, #wires { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  #btns li, #wires li { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; } #btns li.on, #wires li.on { background: var(--s1); border-color: var(--s1); color: #fff; } #btns li.on span, #wires li.on span { color: #fff; }
   @media (max-width: 640px) { .mat { grid-template-columns: 1fr 1fr; border-radius: 26px; } .mat .lcd { grid-column: 1 / -1; grid-row: 1; } .mat .pad { min-height: 130px; } }
 </style>
 </head>
@@ -50,6 +50,15 @@
       <button class="primary" id="thrGo" disabled>Lưu ngưỡng</button>
     </div>
     <p class="muted" id="thrMsg" role="status" style="margin-top:8px">&nbsp;</p>
+  </section>
+  <section class="panel">
+    <h2>Màn hình</h2>
+    <p id="tftMsg" role="status">Chưa kết nối.</p>
+    <div class="row" style="margin-top:12px"><button id="tftGo" disabled>Tìm lại màn</button><button id="wireGo" disabled>Dò dây màn</button></div>
+    <div id="wire" hidden>
+      <p style="margin-top:12px">Rút các dây tín hiệu ở phía màn hình, đầu ESP32 để nguyên. Chạm từng đầu dây vừa rút vào một chân <b>GND</b>: ô nào sáng thì dây đó đang cắm ở chân ấy. Không ô nào sáng là dây đứt hoặc lỏng.</p>
+      <ul id="wires"></ul>
+    </div>
   </section>
   <section class="panel">
     <h2>Kiểm tra nút</h2>

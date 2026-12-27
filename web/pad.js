@@ -39,6 +39,16 @@
     return out;
   }
 
+  const WIRES = [["D5", "phải tới CS (PC2)"], ["D16", "phải tới DC (PD13)"], ["D23", "phải tới SDI (PF9)"], ["D18", "phải tới SCK (PF7)"], ["D17", "RESET, không dùng với bo STM32"], ["D19", "không dùng"], ["D4", "không dùng"], ["D15", "không dùng"]];
+  // Câu trả lời của firmware về màn hình, dịch ra tiếng Việt
+  function screenNote(t) {
+    const m = /^co CS=(\d+) DC=(\d+) SDI=(\d+) SCK=(\d+) kHz=(\d+) nguon=([0-9A-F]+)/.exec(t);
+    if (!m) return { ok: false, text: "Màn không trả lời ESP32. Với màn đỏ 2,2 inch thì bình thường. Với màn trên bo STM32 thì còn dây đứt, lỏng hoặc sai chân: bấm Dò dây màn." };
+    const got = m.slice(1, 5).map((x) => "D" + x), want = ["D5", "D16", "D23", "D18"], moved = ["CS", "DC", "SDI", "SCK"].map((n, i) => got[i] !== want[i] && `${n} đang ở ${got[i]} thay vì ${want[i]}`).filter(Boolean);
+    const on = (parseInt(m[6], 16) & 0x14) === 0x14;
+    return { ok: on, text: (on ? "Màn trả lời tốt và đã bật hình." : "Màn có trả lời nhưng chưa bật hình được. Kiểm tra nguồn của bo màn.") + (moved.length ? ` Dây bị lẫn: ${moved.join(", ")}. Máy đã tự chỉnh theo, không cần cắm lại.` : "") };
+  }
+
   // Đếm số lần nhấn từng nút. Nút bị giữ quá 5 giây là kẹt: thường do cắm nhầm hai chân vốn thông nhau.
   class Buttons {
     constructor(n) { this.b = Array.from({ length: n }, () => ({ down: false, count: 0, since: 0 })); }
@@ -61,13 +71,13 @@
     stop(ms) { this.ms = ms; this.s = "done"; this.needRelease = true; }
   }
 
-  if (typeof module !== "undefined") { module.exports = { parseRaw, judge, Mirror, Buttons }; return; }
+  if (typeof module !== "undefined") { module.exports = { parseRaw, judge, Mirror, Buttons, screenNote }; return; }
 
   // ---- trang ----
   const $ = (id) => document.getElementById(id), { UsbLink } = window.Link, fmt = (ms) => (ms / 1000).toFixed(2);
   const p = (t, cls) => Object.assign(document.createElement("p"), { textContent: t, className: cls || "" });
   const mir = new Mirror(), btns = new Buttons(4);
-  let link = null, take = null, lastAt = 0, askedAt = 0, latest = null, busy = false, heard = "", since = 0;
+  let link = null, take = null, lastAt = 0, askedAt = 0, latest = null, busy = false, heard = "", since = 0, wireAt = -1e9, wiring = false, wires = new Buttons(8);
 
   class Tap extends UsbLink {
     line(l) {
@@ -80,6 +90,9 @@
         if (x.btn !== null) btns.feed(x.btn, lastAt);
         return;
       }
+      const w = /^W:(\d+)/.exec(l);
+      if (w) { wireAt = performance.now(); wires.feed(+w[1], wireAt); return; }
+      if (l.startsWith("# man: ")) { const s = screenNote(l.slice(7)); $("tftMsg").textContent = s.text; $("tftMsg").className = s.ok ? "ok" : "err"; }
       const m = /^# solve seq=(\d+) ms=(\d+)/.exec(l);
       if (m) { mir.stop(+m[2]); $("last").textContent = `Máy đã lưu lượt ${m[1]}: ${(m[2] / 1000).toFixed(3)} giây`; }
       super.line(l);
@@ -90,7 +103,9 @@
   function paint() {
     if (!link) return;
     const now = performance.now(), live = now - lastAt < 1000 && latest;
-    if (!live && now - askedAt > 2000) { askedAt = now; link.send("RAW").catch(() => {}); }  // RAW là công tắc bật tắt, nên chỉ gửi khi không thấy số
+    const wired = now - wireAt < 1000;
+    if (wiring) document.querySelectorAll("#wires li").forEach((li, i) => { li.classList.toggle("on", wired && wires.b[i].down); });
+    if (!live && !wiring && now - askedAt > 2000) { askedAt = now; link.send("RAW").catch(() => {}); }  // RAW là công tắc bật tắt, nên chỉ gửi khi không thấy số
     if (live) {
       for (const [k, on, raw, pm] of [["L", mir.l, latest.l, latest.lpm], ["R", mir.r, latest.r, latest.rpm]]) {
         $("p" + k).classList.toggle("on", on);
@@ -104,11 +119,13 @@
       });
       $("lcd").dataset.s = mir.s; $("st").textContent = words[mir.s];
       $("time").textContent = fmt(mir.s === "run" ? now - mir.t : mir.ms);
-    } else $("msg").textContent = now - since < 6000 ? "Đang chờ máy trả lời…"
+    } else if (wiring) $("msg").textContent = wired ? "Đang dò dây màn. Pad tạm ngừng đo." : "Đang chuyển sang dò dây…";
+    else $("msg").textContent = now - since < 6000 ? "Đang chờ máy trả lời…"
       : heard ? `Máy có gửi chữ nhưng chưa có số đo pad. Bấm nút EN trên bo. Dòng cuối nhận được: “${heard.slice(0, 120)}”`
       : "Cổng đã mở nhưng máy im lặng. Bấm nút EN trên bo; vẫn im thì chọn nhầm cổng, hoặc cần nạp lại firmware.";
     $("run").disabled = !live || busy;
-    $("thrGo").disabled = !live || busy;
+    $("thrGo").disabled = $("tftGo").disabled = !live || busy;
+    $("wireGo").disabled = !(live || wiring) || busy;
     if (live && want && latest.thr === want) { $("thrMsg").textContent = `Máy đã lưu ngưỡng ${want}‰.`; want = 0; }
     else if (want && now - wantAt > 2500) { $("thrMsg").textContent = "Máy chưa nhận. Bỏ hai tay khỏi pad rồi bấm Lưu lại."; want = 0; }
     requestAnimationFrame(paint);
@@ -124,6 +141,14 @@
   if (/Claude\/|Electron\//.test(navigator.userAgent)) { $("go").disabled = true; $("msg").textContent = "Trang đang mở trong ứng dụng, ở đây không chọn được cổng USB. Chép địa chỉ này rồi mở bằng Chrome hoặc Edge: " + location.origin + location.pathname; }
   else if (!UsbLink.supported) { $("go").disabled = true; $("msg").textContent = "Trình duyệt này không đọc được USB. Mở bằng Chrome hoặc Edge trên máy tính."; }
 
+  $("wires").append(...WIRES.map(([n, t]) => { const li = document.createElement("li"), b = document.createElement("b"), s = document.createElement("span"); b.textContent = n; s.textContent = t; s.className = "muted"; li.append(b, s); return li; }));
+  $("tftGo").onclick = async () => { $("tftMsg").textContent = "Đang tìm màn…"; $("tftMsg").className = ""; await link.send("MAN"); };
+  $("wireGo").onclick = async () => {
+    wiring = !wiring;
+    $("wire").hidden = !wiring; $("wireGo").textContent = wiring ? "Dừng dò dây" : "Dò dây màn";
+    if (!wiring) { since = askedAt = performance.now(); latest = null; $("tftMsg").textContent = "Máy đang khởi động lại…"; $("tftMsg").className = ""; }
+    await link.send(wiring ? "WIRE" : "X");
+  };
   let want = 0, wantAt = 0;
   $("thr").oninput = () => { $("thrV").textContent = $("thr").value + "‰"; };
   $("thrGo").onclick = async () => { want = +$("thr").value; wantAt = performance.now(); $("thrMsg").textContent = "Đang lưu…"; await link.send("THR " + want); };
