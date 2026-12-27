@@ -146,6 +146,43 @@ function packRec(seq, ms, ts, session, flags) {
       assert.strictEqual(st.ao5, 9830);
       return `best=${st.best}, mean=${st.mean}, ao5=${st.ao5}`;
     }],
+    ["Q11", "Re-sync with stale del=false/pen=0 does NOT overwrite web delete or penalty", async () => {
+      const st = new Store.DemoStore();
+      st.db = { user: "u1", topics: [], sessions: [] };
+      await st.importAll([{ deviceId: "HT-1", firstSeq: 1, topicId: null, startedAt: 1798000000, estimated: false, solves: [{ seq: 1, ms: 12000, ts: 1798000000, del: false, pen: 0 }] }]);
+      // User deletes and marks +2 on Web
+      await st.setDeleted(st.db.sessions[0], 1, true);
+      await st.setPenalty(st.db.sessions[0], 1, 1);
+      // Stale device re-sync (lost ACK) arrives with del=false, pen=0
+      await st.importAll([{ deviceId: "HT-1", firstSeq: 1, topicId: null, startedAt: 1798000000, estimated: false, solves: [{ seq: 1, ms: 12000, ts: 1798000000, del: false, pen: 0 }] }]);
+      assert.strictEqual(st.db.sessions[0].solves[0].del, true, "web delete must not be resurrected");
+      assert.strictEqual(st.db.sessions[0].solves[0].pen, 1, "web penalty must not be wiped");
+      return "web edits preserved";
+    }],
+    ["Q12", "BleLink.wipe() awaits 0x12 notify and throws when device refuses wipe (0x12, 0)", async () => {
+      const link = new Link.BleLink();
+      let listener;
+      link.dev = { gatt: { connected: true } };
+      link.ctrlC = {
+        writeValueWithResponse: async (dv) => {
+          assert.strictEqual(dv.getUint8(0), 4); // CMD.WIPE
+          setTimeout(() => {
+            const resp = new Uint8Array([0x12, 0]);
+            listener({ target: { value: new DataView(resp.buffer) } });
+          }, 10);
+        },
+      };
+      link.logC = { addEventListener: (_, fn) => { listener = fn; } };
+      // Wire the exact 0x12 handler
+      link.logC.addEventListener("characteristicvaluechanged", (e) => {
+        const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        if (b[0] === 0x12 && link.wipeWaiter) { const fn = link.wipeWaiter; link.wipeWaiter = null; fn(b[1] === 1); }
+      });
+      let refused = false;
+      try { await link.wipe(); } catch (e) { refused = /từ chối/.test(e.message); }
+      assert.strictEqual(refused, true, "expected BleLink.wipe() to reject on 0x12 0x00");
+      return "refusal caught";
+    }],
   ];
 
   for (const [id, desc, fn] of checks) {

@@ -12,6 +12,7 @@ static inline struct tm *gmtime_r(const time_t *t, struct tm *out) { return gmti
 #include <vector>
 #include "../haitay/flashlog.h"
 #include "../haitay/stats.h"
+#include "../haitay/tftprobe.h"
 #include "../haitay/timing.h"
 
 std::mt19937 rng(20261225);
@@ -118,14 +119,15 @@ void testTiming() {
 
 void testStats() {
   SessionStats s; s.clear(); uint32_t a[] = {9500, 10200, 99999, 8900, 9800}; for (int i = 0; i < 5; i++) s.add(i + 1, a[i]);
-  ok("Ao5 khớp với web (9.83)", s.average(5) == 9830 && s.average(12) == NO_TIME && s.best() == 8900);
-  s.set(4, true, PEN_OK); ok("bỏ lượt thì Ao5 và kỷ lục đổi theo", s.average(5) == NO_TIME && s.best() == 9500 && s.count() == 4);
-  s.set(4, false, PEN_OK); ok("lấy lại lượt đã bỏ", s.average(5) == 9830);
-  s.set(4, false, PEN_PLUS2); ok("phạt +2 cộng đúng 2 giây vào Ao5 và kỷ lục", s.average(5) == 10300 && s.best() == 9500);
-  s.set(4, false, PEN_DNF); ok("một DNF là lượt chậm nhất của Ao5 cùng với 99.99", s.average(5) == 40000 && s.best() == 9500 && s.count() == 5);
-  s.set(3, false, PEN_DNF); ok("hai DNF thì Ao5 là DNF", s.average(5) == DNF_TIME);
-  s.set(4, true, PEN_DNF); ok("bỏ lượt DNF thì nó hết tính", s.average(5) == NO_TIME && s.count() == 4);
-  SessionStats d; d.clear(); d.add(1, 9000); d.set(1, false, PEN_DNF); ok("chỉ có DNF thì chưa có kỷ lục", d.best() == NO_TIME);
+  ok("Ao5 khớp với web (9.83)", s.average(5) == 9830 && s.average(12) == NO_TIME && s.best() == 8900 && s.mean() == 27680);
+  s.setDeleted(4, true); ok("bỏ lượt thì Ao5 và kỷ lục đổi theo", s.average(5) == NO_TIME && s.best() == 9500 && s.count() == 4);
+  s.setDeleted(4, false); ok("lấy lại lượt đã bỏ", s.average(5) == 9830);
+  // +2 và DNF khớp chuẩn csTimer / code/sim/haitay/stats.py (U1, U2)
+  SessionStats p; p.clear();
+  p.add(1, 9500, PEN_OK); p.add(2, 8200, PEN_PLUS2); p.add(3, 12000, PEN_DNF); p.add(4, 8900, PEN_OK); p.add(5, 9800, PEN_OK);
+  ok("Ao5 có 1 DNF và 1 +2 vẫn ra 9.83 (khớp sim U1)", p.average(5) == 9830 && p.best() == 8900 && p.mean() == 9600);
+  p.setState(5, PEN_DNF, false);
+  ok("Ao5 có 2 DNF thành DNF (khớp sim U2)", p.average(5) == DNF_TIME);
 }
 
 struct FakeRtc {  // mô phỏng thanh ghi của hai loại chip
@@ -178,6 +180,41 @@ void testPacer() {
   MeasurePacer p; p.tick(1000, true); ok("phần cứng đứng thì ra lệnh đo lại", p.tick(15000, false) == MeasurePacer::WAIT && p.tick(22001, false) == MeasurePacer::RESTART);
 }
 
+// Màn ILI9341 giả, nối tiếp 4 dây, SDA hai chiều. Báo lỗi nếu hai bên cùng lái một dây.
+struct FakeLcd {
+  TftPins w; bool alive = true; int lag = 0; bool isOut[40] = {}, lv[40] = {};
+  uint8_t colmod = 0x66, sh = 0, cmd = 0; int n = 0, outBits = -1, clash = 0, cur = 1;
+  void out(uint8_t p) { isOut[p] = true; if (alive && p == w.sda && outBits >= 0 && !lv[w.cs]) clash++; }
+  void in(uint8_t p) { isOut[p] = false; }
+  void wait() {}
+  bool level(uint8_t p) { return isOut[p] ? lv[p] : (alive && p == w.sda && outBits >= 0) ? cur : true; }
+  int get(uint8_t p) { return level(p); }
+  void set(uint8_t p, int v) {
+    bool sck0 = level(w.sck); lv[p] = v; bool sck1 = level(w.sck);
+    if (!alive) return;
+    if (level(w.cs)) { n = 0; sh = 0; outBits = -1; return; }
+    if (!sck0 && sck1 && outBits < 0) {
+      sh = sh << 1 | level(w.sda);
+      if (++n == 8) { n = 0; if (!level(w.dc)) { cmd = sh; if (cmd == 0x0C || cmd == 0x0A) outBits = 0; } else if (cmd == 0x3A) colmod = sh & 0x77; }
+    } else if (sck0 && !sck1 && outBits >= 0) {
+      if (isOut[w.sda]) clash++;
+      int i = outBits++ - lag; cur = i >= 0 && i < 8 ? (cmd == 0x0C ? colmod : 0x9C) >> (7 - i) & 1 : 0;
+    }
+  }
+};
+void testProbe() {
+  const uint8_t pins[8] = {5, 16, 23, 18, 17, 19, 4, 15}; int good = 0, all = 0, clash = 0;
+  for (int lag = 0; lag < 2; lag++) for (uint8_t a : pins) for (uint8_t b : pins) for (uint8_t c : pins) for (uint8_t d : pins) {
+    if (a == b || a == c || a == d || b == c || b == d || c == d || (all++ % 7)) continue;
+    FakeLcd l; l.w = {a, b, c, d}; l.lag = lag; TftProbe<FakeLcd> q(l); TftPins p = {5, 16, 23, 18};
+    bool y = q.find(p, pins, 8); clash += l.clash;
+    good += y && p.cs == a && p.dc == b && p.sda == c && p.sck == d && q.value(p, 0x0C) == 0x55 && q.value(p, 0x0A) == 0x9C;
+  }
+  char n[120]; snprintf(n, sizeof n, "tìm đúng dây màn trong %d/480 kiểu cắm lẫn", good); ok(n, good == 480 && !clash);
+  FakeLcd l; l.w = {5, 16, 23, 18}; l.alive = false; TftProbe<FakeLcd> q(l); TftPins p = {5, 16, 23, 18};
+  ok("màn không trả lời thì giữ sơ đồ mặc định", !q.find(p, pins, 8) && p.cs == 5 && p.sck == 18);
+}
+
 int main(int argc, char **argv) {
   if (argc > 1) {  // in một nhật ký ra dạng USB để bộ kiểm thử web đọc
     RamFlash f(4 * 4096); FlashLog l; l.begin(&f, f.m.size(), 0);
@@ -188,7 +225,7 @@ int main(int argc, char **argv) {
     printf("END %u %u\n", m.head, n);
     return 0;
   }
-  testFlash(); testTiming(); testPacer(); testStats(); testRtc();
+  testFlash(); testTiming(); testPacer(); testProbe(); testStats(); testRtc();
   puts(failed ? "CÓ LỖI" : "TẤT CẢ ĐẠT");
   return failed;
 }

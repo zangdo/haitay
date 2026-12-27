@@ -76,7 +76,7 @@
   // ---- trang ----
   const $ = (id) => document.getElementById(id), { UsbLink } = window.Link, fmt = (ms) => (ms / 1000).toFixed(2);
   const p = (t, cls) => Object.assign(document.createElement("p"), { textContent: t, className: cls || "" });
-  const mir = new Mirror(), btns = new Buttons(5);
+  const mir = new Mirror(), btns = new Buttons(4);
   let link = null, take = null, lastAt = 0, askedAt = 0, latest = null, busy = false, heard = "", since = 0, wireAt = -1e9, wiring = false, wires = new Buttons(8);
 
   class Tap extends UsbLink {
@@ -95,8 +95,6 @@
       if (l.startsWith("# man: ")) { const s = screenNote(l.slice(7)); $("tftMsg").textContent = s.text; $("tftMsg").className = s.ok ? "ok" : "err"; }
       const m = /^# solve seq=(\d+) ms=(\d+)/.exec(l);
       if (m) { mir.stop(+m[2]); $("last").textContent = `Máy đã lưu lượt ${m[1]}: ${(m[2] / 1000).toFixed(3)} giây`; }
-      const e = /^# sua seq=(\d+) bo=(\d) phat=(\d)/.exec(l);
-      if (e) $("last").textContent = `Lượt ${e[1]}: ` + (e[2] === "1" ? "đã bỏ" : e[3] === "1" ? `phạt +2, thành ${fmt(mir.ms + 2000)}` : e[3] === "2" ? "DNF, không tính" : "không phạt");
       super.line(l);
     }
   }

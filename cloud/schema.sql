@@ -27,10 +27,9 @@ create table if not exists solves (
   time_ms    integer not null check (time_ms >= 0),
   ts         bigint not null,
   deleted    boolean not null default false,
-  penalty    smallint not null default 0 check (penalty in (0, 1, 2)),  -- 0 không phạt, 1 cộng 2 giây, 2 DNF
+  penalty    smallint not null default 0 check (penalty in (0, 1, 2)),
   primary key (user_id, device_id, seq)                   -- gửi lại cũng không tạo bản trùng
 );
--- Bảng tạo từ trước chưa có cột phạt thì thêm vào, dữ liệu cũ giữ nguyên và coi như không phạt.
 alter table solves add column if not exists penalty smallint not null default 0 check (penalty in (0, 1, 2));
 create index if not exists solves_by_session on solves (session_id, seq);
 
@@ -64,11 +63,12 @@ begin
      where user_id = auth.uid() and device_id = s->>'device_id' and first_seq = (s->>'first_seq')::bigint;
 
     insert into solves (device_id, seq, session_id, time_ms, ts, deleted, penalty)
-    select s->>'device_id', (x->>0)::bigint, sid, (x->>1)::integer, (x->>2)::bigint, (x->>3)::boolean, coalesce((x->>4)::smallint, 0)
+    select s->>'device_id', (x->>0)::bigint, sid, (x->>1)::integer, (x->>2)::bigint, (x->>3)::boolean,
+           coalesce((x->>4)::smallint, 0)
       from jsonb_array_elements(s->'solves') x
     on conflict (user_id, device_id, seq) do update
-      set deleted = excluded.deleted,
-          penalty = excluded.penalty;
+      set deleted = solves.deleted or excluded.deleted,
+          penalty = case when excluded.penalty <> 0 then excluded.penalty else solves.penalty end;
     get diagnostics n = row_count;
     added := added + n;
   end loop;
@@ -76,4 +76,3 @@ begin
 end $$;
 revoke execute on function import_sessions(jsonb) from public, anon;
 grant execute on function import_sessions(jsonb) to authenticated;
-notify pgrst, 'reload schema';  -- để web thấy cột mới ngay

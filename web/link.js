@@ -3,8 +3,8 @@
 // Trình tự: kết nối -> đọc thông tin -> đặt giờ -> SYNC -> nhận các bản ghi -> kiểm đủ
 //           -> người dùng chọn chủ đề -> cloud lưu XONG -> ACK(seq cuối) -> thiết bị mới được xóa.
 (function (root) {
-  const PEN = 3, F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
-  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3 };
+  const PEN_MASK = 3, F_UNSET = 4, F_DEL = 8, F_EDIT = 16;
+  const CMD = { SYNC: 1, ACK: 2, SET_TIME: 3, WIPE: 4 };
   const UUID = (n) => `4a17a100-7e1d-4c0b-9b52-00000000000${n}`;
 
   function crc16(b, n) {
@@ -24,7 +24,7 @@
     const solves = new Map(), sessions = [];
     let cur = null;
     for (const r of recs) {
-      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) { t.del = !!(r.flags & F_DEL); t.pen = r.flags & PEN; } continue; }
+      if (r.flags & F_EDIT) { const t = solves.get(r.ms); if (t) { t.del = !!(r.flags & F_DEL); t.pen = r.flags & PEN_MASK; } continue; }
       let ts = r.ts, known = true;
       if (r.flags & F_UNSET) {
         const boot = r.ts >>> 20, up = r.ts & 0xfffff;
@@ -32,7 +32,7 @@
         ts = known ? now - (info.uptime - up) : null;
       }
       if (!cur || cur.no !== r.session) { cur = { no: r.session, deviceId: info.deviceId, firstSeq: r.seq, solves: [], estimated: false }; sessions.push(cur); }
-      const s = { seq: r.seq, ms: r.ms, ts, del: false, pen: r.flags & PEN };
+      const s = { seq: r.seq, ms: r.ms, ts, del: false, pen: r.flags & PEN_MASK };
       if (!known) cur.estimated = true;
       solves.set(r.seq, s); cur.solves.push(s);
     }
@@ -75,7 +75,9 @@
       [this.infoC, this.logC, this.ctrlC] = [await s.getCharacteristic(UUID(1)), await s.getCharacteristic(UUID(3)), await s.getCharacteristic(UUID(4))];
       await this.logC.startNotifications();
       this.logC.addEventListener("characteristicvaluechanged", (e) => {
-        const v = e.target.value; this.inbox && this.inbox.frame(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+        const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+        if (b[0] === 0x12 && this.wipeWaiter) { const fn = this.wipeWaiter; this.wipeWaiter = null; fn(b[1] === 1); return; }
+        this.inbox && this.inbox.frame(b);
       });
     }
     async info() { return parseInfo(new TextDecoder().decode(await this.infoC.readValue())); }
@@ -86,7 +88,13 @@
     }
     async pull(onprogress) { return pull(this, onprogress); }
     async ack(seq) { await this.cmd(CMD.ACK, seq); }
-    async wipe() { await this.cmd(CMD.WIPE, 0); return true; }
+    async wipe() {
+      const p = withTimeout(new Promise((ok) => { this.wipeWaiter = ok; }), 4000, "Máy không trả lời lệnh xóa bộ nhớ.");
+      try { await this.cmd(CMD.WIPE, 0); } catch (e) { this.wipeWaiter = null; throw e; }
+      const ok = await p;
+      if (!ok) throw new Error("Máy từ chối xóa vì vẫn còn lượt chưa đồng bộ.");
+      return true;
+    }
     async close() { try { this.dev.gatt.disconnect(); } catch (e) {} }
   }
 
