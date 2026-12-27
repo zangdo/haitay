@@ -7,6 +7,14 @@
   const span = (ms) => { const m = Math.round(ms / 60000); return m < 60 ? `${m} phút` : `${Math.floor(m / 60)} giờ ${m % 60} phút`; };
   const vi = String, sticker = (t) => (t ? `<span class="sticker" style="background:${esc(t.color)}"></span>` : `<span class="sticker none"></span>`);
   const inTopic = (id) => data.sessions.filter((s) => (s.topicId || NONE) === id);
+  try { const saved = localStorage.getItem("haitay-theme"); if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved; } catch (e) {}
+  const isDark = () => document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  function toggleTheme() {
+    const next = isDark() ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("haitay-theme", next); } catch (e) {}
+    const b = $("#theme"); if (b) b.textContent = next === "dark" ? "☀ Sáng" : "☾ Tối";
+  }
   function toast(t) { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { e.hidden = true; }, 5000); }
   async function attempt(fn) { try { return await fn(); } catch (e) { toast(e.message); throw e; } }
   async function reload() { data = await store.load(); if (view !== NONE && !data.topics.some((t) => t.id === view)) view = data.topics[0] ? data.topics[0].id : NONE; render(); }
@@ -42,12 +50,13 @@
     C.hideTip();
     const loose = inTopic(NONE).length;
     $("#app").innerHTML = `<header class="top"><div class="in"><div class="row"><span class="brand grow">Haitay</span>
-        <button class="primary" id="pull">Cập nhật từ thiết bị</button><span class="muted small me">${esc(me)}</span><button class="plain" id="out">Đăng xuất</button></div>
+        <button class="primary" id="pull">Cập nhật từ thiết bị</button><button class="plain" id="theme" aria-label="Đổi giao diện sáng tối">${isDark() ? "☀ Sáng" : "☾ Tối"}</button><span class="muted small me">${esc(me)}</span><button class="plain" id="out">Đăng xuất</button></div>
         <nav aria-label="Chủ đề">${data.topics.map((t) => `<button data-v="${t.id}" ${view === t.id ? 'aria-current="page"' : ""}>${sticker(t)}${esc(t.name)}</button>`).join("")}
         ${loose || view === NONE ? `<button data-v="${NONE}" ${view === NONE ? 'aria-current="page"' : ""}>${sticker()}Chưa phân loại (${loose})</button>` : ""}
         <button id="add">+ Chủ đề mới</button></nav></div></header><main></main>`;
     document.querySelectorAll("[data-v]").forEach((b) => { b.onclick = () => { view = b.dataset.v; more = false; render(); }; });
     $("#add").onclick = async () => { const n = await ask("Chủ đề mới", "Ví dụ: 5x5, Megaminx, 3x3 một tay", "", "Tạo chủ đề"); if (n) await attempt(async () => { view = (await store.addTopic(n)).id; await reload(); }); };
+    $("#theme").onclick = toggleTheme;
     $("#out").onclick = async () => { await store.signOut(); login(); };
     $("#pull").onclick = importFlow;
     view === NONE ? loosePage($("main")) : topicPage($("main"), data.topics.find((t) => t.id === view));
