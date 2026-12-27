@@ -82,6 +82,18 @@ class FlashLog {
     return dev_->erase(slotAddr(next));
   }
 
+  // Xóa sạch mọi khối dữ liệu đã đồng bộ khi chuyển người dùng (UC4 / CMD_WIPE).
+  // Từ chối nếu còn bản ghi chưa được cloud xác nhận (head > lastAck); giữ seq đơn điệu.
+  bool wipeAcked() {
+    if (head > lastAck) return false;
+    uint32_t sectors = slots_ / PER_SECTOR;
+    for (uint32_t s = 0; s < sectors; s++) {
+      uint32_t first = s * PER_SECTOR + 1;
+      if (!blankSector(first) && !dev_->erase(s * SECTOR)) return false;
+    }
+    return true;
+  }
+
  private:
   FlashDev *dev_ = nullptr;
   uint32_t slots_ = 0;
